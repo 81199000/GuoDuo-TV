@@ -201,7 +201,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         FrameLayout.LayoutParams contentLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         contentLp.leftMargin = 0;                     // 果多：导航在右侧，左边不留边
-        contentLp.rightMargin = Ui.dp(this, 152);     // 右边给胶囊菜单让位
+        contentLp.rightMargin = Ui.dp(this, 136);     // 右边给胶囊菜单让位
         mRoot.addView(mContent, contentLp);
 
         // 导航展开时压在内容上的左侧渐变，保证文字可读；收起时完全透明。
@@ -215,9 +215,9 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mRail = buildRail();
         // 果多：右侧液态玻璃菜单浮层，按返回键调出，5 秒无操作自动收起
         // 果多：胶囊菜单常驻右侧
-        FrameLayout.LayoutParams railLp = new FrameLayout.LayoutParams(Ui.dp(this, 112), ViewGroup.LayoutParams.WRAP_CONTENT,
+        FrameLayout.LayoutParams railLp = new FrameLayout.LayoutParams(Ui.dp(this, 84), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        railLp.rightMargin = Ui.dp(this, 28);
+        railLp.rightMargin = Ui.dp(this, 20);
         mRoot.addView(mRail, railLp);
                 mRoot.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> {
             setRailOpen(isDescendant(mRail, newFocus));
@@ -302,7 +302,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         rail.setClipChildren(false);
         rail.setPadding(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10));
         // 导航与内容区分开：导航用卡片色底（浅色=白、深色=比背景亮一级），内容区是页面底色
-        rail.setBackground(Ui.glass(this, 26));   // 果多：右侧液态玻璃胶囊
+        rail.setBackground(Ui.glass(this, 42));   // 果多：液态玻璃胶囊（圆角=半宽，两端半圆）
 
         // Logo：果子标 + 下方「绿果TV」字标（TV 用主题色），和菜单文字一起显示 / 隐藏
         LinearLayout logoRow = Ui.column(this);
@@ -361,7 +361,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             barLp.bottomMargin = Ui.dp(this, 6);
             box.addView(bar, barLp);
 
-            IconView icon = new IconView(this, NAV_ICONS[i], 22);
+            IconView icon = new IconView(this, NAV_ICONS[i], 21);
             TextView label = navLabel(NAV_TITLES[i]);
             box.addView(navContent(icon, label), new FrameLayout.LayoutParams(-1, -1));
 
@@ -410,7 +410,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         box.setId(View.generateViewId());
         box.setContentDescription(title);
         if (Build.VERSION.SDK_INT >= 26) box.setDefaultFocusHighlightEnabled(false);
-        IconView icon = new IconView(this, iconType, 22);
+        IconView icon = new IconView(this, iconType, 21);
         TextView label = navLabel(title);
         box.addView(navContent(icon, label), new FrameLayout.LayoutParams(-1, -1));
         final IconView fIcon = icon;
@@ -429,13 +429,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     public static boolean railLabels() { return ink.pengfei.lvguo.App.prefs().getBoolean("rail_labels", true); }
 
     private LinearLayout.LayoutParams lp2() {
-        LinearLayout.LayoutParams lp = Ui.lp(-1, Ui.dp(this, 56));
-        lp.bottomMargin = Ui.dp(this, 2);
+        LinearLayout.LayoutParams lp = Ui.lp(-1, Ui.dp(this, 54));
+        lp.bottomMargin = Ui.dp(this, 1);
         return lp;
     }
 
     private TextView navLabel(String text) {
-        TextView label = Ui.text(this, text, 12, Ui.TEXT_2, false);
+        TextView label = Ui.text(this, text, 10, Ui.TEXT_2, false);
         label.setSingleLine(true);
         label.setGravity(Gravity.CENTER);
         return label;
