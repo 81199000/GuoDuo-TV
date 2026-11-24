@@ -115,7 +115,10 @@ public class PosterCard extends LinearLayout implements HScrollRow.Visible {
         addView(mTitle, tp);
 
         setOnFocusChangeListener((v, has) -> {
-            Ui.focus(mFrame);               // 卡片获得焦点时保持原尺寸
+            // 果多：焦点海报放大 1.08，白色描边，坐沙发也看得清
+            mFrame.animate().cancel();
+            mFrame.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f).translationZ(has ? Ui.dp(getContext(), 10) : 0)
+                    .setDuration(160).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
             mTitle.setTextColor(has ? Ui.TEXT : Ui.TEXT_2);
             mTitle.setTypeface(android.graphics.Typeface.defaultFromStyle(has ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
             ((RoundFrame) mFrame).setRing(has, Ui.FOCUS_RING, 3f);
@@ -145,12 +148,13 @@ public class PosterCard extends LinearLayout implements HScrollRow.Visible {
         if (s.rank > 0 && s.rank <= 99 && s.showRank) {
             badge = "TOP " + s.rank;
         } else if (s.episodeCount > 0) {
-            badge = s.episodeCount + "集";
+            badge = s.episodeCount + " 集";
         }
         if (badge != null) {
             mBadge.setText(badge);
             mBadge.setVisibility(VISIBLE);
-            mBadge.setTextColor(s.showRank && s.rank <= 3 ? 0xFFFFD27A : 0xFFFFFFFF);
+            mBadge.setTextColor(0xFFFFFFFF);
+            mBadge.setBackground(Ui.pill(getContext(), s.showRank && s.rank <= 3 ? 0xE6ED3B45 : 0x8C000000));
         } else {
             mBadge.setVisibility(GONE);
         }

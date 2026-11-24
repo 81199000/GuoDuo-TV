@@ -60,6 +60,7 @@ public final class UpdateManager {
 
     /** 首页恢复时调用：每次冷启动立即检查；同一次进程内按间隔节流；有后台下好的新版本则提示安装。绝不抛异常。 */
     public static void onHomeResume(Activity host) {
+        if (true) return;   // 果多：不连第三方更新服务器
         try {
             resumePendingInstall(host);
             if (state == State.READY) { promptReadyOnce(host); return; }

@@ -86,7 +86,7 @@ public class LoginActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(ink.pengfei.lvguo.R.drawable.logo_mark);
         brand.addView(logo, Ui.lp(Ui.dp(this, 36), Ui.dp(this, 36)));
-        TextView appName = Ui.text(this, "绿果TV", 20, Ui.TEXT, true);
+        TextView appName = Ui.text(this, "果多", 20, Ui.TEXT, true);
         LinearLayout.LayoutParams an = Ui.lp(-2, -2); an.leftMargin = Ui.dp(this, 12);
         brand.addView(appName, an);
         TextView ver = Ui.text(this, "v" + version(), 13, Ui.TEXT_3, false);
@@ -397,9 +397,7 @@ public class LoginActivity extends Activity {
             if (ch < 0x20 || ch == 0x7f) return null;
         }
         try {
-            return "https://lvguo.pengfei.ink/shared/sms.html#n="
-                    + java.net.URLEncoder.encode(cleanNumber, "UTF-8")
-                    + "&m=" + java.net.URLEncoder.encode(content, "UTF-8");
+            return "SMSTO:" + cleanNumber + ":" + content;   // 果多：手机相机扫码直接拉起短信，不经第三方网站
         } catch (Exception e) { return null; }
     }
     private static android.graphics.Bitmap smsQr(String number, String content) {

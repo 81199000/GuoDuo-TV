@@ -46,7 +46,7 @@ public final class LocalService extends Service {
         Notification.Builder notification=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"companion"):new Notification.Builder(this);
         Intent home=new Intent(this,ink.pengfei.lvguo.ui.RootActivity.class);
         PendingIntent pending=PendingIntent.getActivity(this,0,home,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        startForeground(71,notification.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("绿果TV · 手机选剧已开启").setContentText("手机连接相同 Wi-Fi，可扫码点播到电视").setContentIntent(pending).setOngoing(true).build());
+        startForeground(71,notification.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("果多 · 手机选剧已开启").setContentText("手机连接相同 Wi-Fi，可扫码点播到电视").setContentIntent(pending).setOngoing(true).build());
         new Thread(()->{try{IOException bindError=null;
             for(int p=PORT_BASE;p<PORT_BASE+11;p++){
                 try{ServerSocket s=new ServerSocket();s.setReuseAddress(true);s.bind(new InetSocketAddress(p));server=s;PORT=p;bindError=null;break;}

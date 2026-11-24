@@ -53,7 +53,7 @@ public final class Ui {
 
     public static final int MODE_SYSTEM = 0, MODE_LIGHT = 1, MODE_DARK = 2, MODE_SCHEDULE = 3;
     /** TV 默认浅色（白天用深色太暗）；晚上想要深色可选「按时间段」。 */
-    private static final int DEFAULT_MODE = MODE_LIGHT;
+    private static final int DEFAULT_MODE = MODE_DARK;
     /** 旧版本的暗色时间段预设（起始小时, 结束小时）：只用于把老设置迁移成自由时分。 */
     private static final int[][] LEGACY_DARK_WINDOWS = {{18, 7}, {19, 7}, {20, 7}, {21, 7}, {22, 6}};
     /** 深色时间段默认 19:00 – 次日 07:00（存「一天中的第几分钟」，可设任意时分）。 */
@@ -176,8 +176,9 @@ public final class Ui {
     /** 在建视图之前调用：按持久化模式把调色板装入上面的字段。 */
     public static void applyTheme(Context c) {
         currentMode = savedMode();
-        isDark = resolveDark(c, currentMode);
-        if (isDark) loadDark(); else loadLight();
+        // 果多：只用 GuoDuo 冷炭深色，一套主题
+        isDark = true;
+        loadDark();
     }
 
     /**
@@ -189,19 +190,19 @@ public final class Ui {
         loadDark();
     }
 
-    /** tvOS 风深色：近黑背景 + 分层 surface + 亮品牌绿。 */
+    /** 果多（GuoDuo）冷炭深色：底 #0F0F12、面 #1C1C1F、强调只用一个果红 #ED3B45；焦点 = Apple TV 白底黑字。 */
     private static void loadDark() {
-        BG = 0xFF0D1110;  BG_RAIL = 0xFF0D1110;  GROUPED_BG = 0xFF0D1110;
-        SURFACE = 0xFF1A1F1D;  SURFACE_2 = 0xFF242B28;  SURFACE_3 = 0xFF2F3833;
-        ELEVATED = 0xFF1A1F1D;
+        BG = 0xFF0F0F12;  BG_RAIL = 0xFF0F0F12;  GROUPED_BG = 0xFF0F0F12;
+        SURFACE = 0xFF1C1C1F;  SURFACE_2 = 0xFF29292E;  SURFACE_3 = 0xFF34343A;
+        ELEVATED = 0xFF1C1C1F;
         FILL = 0x1FFFFFFF;  FILL_2 = 0x14FFFFFF;  SEPARATOR = 0x1FFFFFFF;
-        PRIMARY = 0xFFC6ED92;  PRIMARY_DIM = 0xFF9CBF6D;  ACCENT_TEXT = 0xFFC6ED92;
-        TINT_PRIMARY = 0x24C6ED92;  ON_ACCENT = 0xFF14200B;
-        ACCENT = 0xFFB8D9CE;  GOLD = 0xFFE8B65A;
-        TEXT = 0xFFF5F7F6;  TEXT_2 = 0xFFBFC8C4;  TEXT_3 = 0xFF8A938F;  TEXT_4 = 0xFF6E756F;
-        SKELETON = 0xFF252929;
-        // 聚焦统一用主题色：亮绿实底 + 深色字；卡片用亮绿描边
-        FOCUS_FILL = PRIMARY;  ON_FOCUS = ON_ACCENT;  FOCUS_RING = PRIMARY;
+        PRIMARY = 0xFFED3B45;  PRIMARY_DIM = 0xFFB52E36;  ACCENT_TEXT = 0xFFFF5A63;
+        TINT_PRIMARY = 0x33ED3B45;  ON_ACCENT = 0xFFFFFFFF;
+        ACCENT = 0xFFFF8A80;  GOLD = 0xFFED3B45;
+        TEXT = 0xFFF5F5F5;  TEXT_2 = 0xFFB5B5BA;  TEXT_3 = 0xFF8E8E93;  TEXT_4 = 0xFF636366;
+        SKELETON = 0xFF232327;
+        // 焦点：白底黑字（tvOS 语言）；海报用白色描边 + 放大
+        FOCUS_FILL = 0xFFF5F5F7;  ON_FOCUS = 0xFF111113;  FOCUS_RING = 0xFFFFFFFF;
     }
 
     /** iOS 系统浅色：分组灰底 + 纯白卡面 + 压深的品牌绿。 */
@@ -254,6 +255,15 @@ public final class Ui {
         // 深色底 + 高亮描边；不加高光的纯色更耐看
         return roundStroke(c, hot ? SURFACE_2 : 0x00000000, 12,
                 hot ? PRIMARY : 0x00000000, 2);
+    }
+
+    /** 果多「液态玻璃」视觉等效：半透明冷炭 + 1px 白色高光描边（安卓无法模糊身后的视频层）。 */
+    public static GradientDrawable glass(Context c, float radiusDp) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xCC26262B, 0xB31A1A1E});
+        d.setCornerRadius(dp(c, radiusDp));
+        d.setStroke(Math.max(1, dp(c, 1)), 0x26FFFFFF);
+        return d;
     }
 
     /** 顶部到底部的黑色渐变遮罩（用于 Hero 文字可读性） */

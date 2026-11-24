@@ -53,10 +53,10 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
     // 「设置」不在左侧导航里了：从「我的」进入，是一个单独的页面（仍是 TAB_MINE，返回回到「我的」）
     // 左侧导航：首页 / 刷剧 / 榜单 / 分类 / 我的 / 设置；搜索和手机遥控是首页右上角的按钮
-    private static final String[] NAV_TITLES = {"首页", "刷剧", "榜单", "分类", "我的", "设置"};
-    private static final int[] NAV_TABS = {TAB_HOME, TAB_FEED, TAB_RANK, TAB_FILTER, TAB_ME, TAB_MINE};
+    private static final String[] NAV_TITLES = {"推荐", "首页", "发现", "榜单", "我的", "设置"};
+    private static final int[] NAV_TABS = {TAB_FEED, TAB_HOME, TAB_FILTER, TAB_RANK, TAB_ME, TAB_MINE};
     private static final int[] NAV_ICONS = {
-            IconView.HOME, IconView.DISCOVER, IconView.RANK, IconView.FILTER, IconView.USER, IconView.SETTING};
+            IconView.PLAY, IconView.HOME, IconView.DISCOVER, IconView.RANK, IconView.USER, IconView.SETTING};
 
     private FrameLayout mRoot;
     private ink.pengfei.lvguo.ui.widget.CoverBackdrop mCoverBackdrop;
@@ -295,7 +295,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         rail.setClipChildren(false);
         rail.setPadding(0, Ui.dp(this, 22), 0, Ui.dp(this, 16));   // 6 项 × 70dp + logo 刚好放进 540dp 高度
         // 导航与内容区分开：导航用卡片色底（浅色=白、深色=比背景亮一级），内容区是页面底色
-        rail.setBackgroundColor(Ui.SURFACE);
+        rail.setBackground(Ui.glass(this, 0));   // 果多：玻璃导航（半透明冷炭 + 1px 高光描边）
 
         // Logo：果子标 + 下方「绿果TV」字标（TV 用主题色），和菜单文字一起显示 / 隐藏
         LinearLayout logoRow = Ui.column(this);
@@ -304,8 +304,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mark.setImageResource(ink.pengfei.lvguo.R.drawable.logo_mark);
         mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         logoRow.addView(mark, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44)));
-        android.text.SpannableString word = new android.text.SpannableString("绿果TV");
-        word.setSpan(new android.text.style.ForegroundColorSpan(Ui.ACCENT_TEXT), 2, 4, 0);
+        android.text.SpannableString word = new android.text.SpannableString("果多");
         mRailWordmark = Ui.text(this, "", 13, Ui.TEXT, true);
         mRailWordmark.setText(word);
         mRailWordmark.setSingleLine(true);
@@ -814,10 +813,10 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         confirmExit();
     }
 
-    /** 显示「退出绿果TV？」确认框。 */
+    /** 显示「退出果多？」确认框。 */
     public void confirmExit(){
         if(mExitDialog!=null && mExitDialog.isShowing())return;
-        mExitDialog=ink.pengfei.lvguo.ui.widget.TvDialog.confirm(this,"退出绿果TV？","","退出",this::finish);
+        mExitDialog=ink.pengfei.lvguo.ui.widget.TvDialog.confirm(this,"退出果多？","","退出",this::finish);
     }
 
     @Override protected boolean isEmbeddedPlaybackHost(){return true;}
