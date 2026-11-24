@@ -37,6 +37,9 @@ public class ProgressTrack extends View {
     /** 正在拖动/预览：加粗并放大圆点。 */
     public void setActive(boolean a) { if (active != a) { active = a; invalidate(); } }
 
+    /** 已播放段颜色（果多播放器用果红）。 */
+    public void setAccent(int color){fill.setColor(color);invalidate();}
+
     /** A persistent thin line at the video edge, without inset or a thumb. */
     public void setEdgeToEdge(boolean value){edgeToEdge=value;fill.setColor(value?Ui.PRIMARY:0xFFFFFFFF);invalidate();}
 

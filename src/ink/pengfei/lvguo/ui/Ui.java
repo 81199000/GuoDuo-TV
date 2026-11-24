@@ -266,6 +266,15 @@ public final class Ui {
         return d;
     }
 
+    /** 浮在视频上的液态玻璃面板（右侧菜单 / 弹出选项）：透出画面的灰调半透明 + 上亮下暗 + 白色高光描边。 */
+    public static GradientDrawable liquidGlass(Context c, float radiusDp) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xA6505058, 0xB32E2E34, 0xBF1F1F24});
+        d.setCornerRadius(dp(c, radiusDp));
+        d.setStroke(Math.max(1, dp(c, 1)), 0x47FFFFFF);
+        return d;
+    }
+
     /** 顶部到底部的黑色渐变遮罩（用于 Hero 文字可读性） */
     public static GradientDrawable scrimBottom(Context c) {
         return new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,

@@ -287,6 +287,8 @@ public class DetailPage extends Page {
         }
     }
 
+    public String seriesId() { return mSeriesId; }
+
     /** 完整数据入口（首页/筛选/搜索/我的 都传 Series 对象，带第 1 集 vid） */
     public void setSeries(Series s) {
         boolean same = s != null && s.seriesId != null && s.seriesId.equals(mSeriesId);
