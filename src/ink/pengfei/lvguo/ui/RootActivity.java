@@ -716,7 +716,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     private long backDownTime=-1;
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if(mRoot==null)return super.dispatchKeyEvent(event);
-        if(navMode && event.getKeyCode()==KeyEvent.KEYCODE_BACK){hideNavMode();return true;}
+        if(navMode && event.getKeyCode()==KeyEvent.KEYCODE_BACK){hideNavMode();return true;}   // 菜单开着按返回先收起
         if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){
             if(event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0)backDownTime=event.getDownTime();
             if(event.getAction()==KeyEvent.ACTION_UP){
@@ -750,7 +750,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         if(!isOverlayOpen()){
             int code=event.getKeyCode();
             View focused=currentFocus();
-            if(code==KeyEvent.KEYCODE_DPAD_RIGHT && mRail!=null && mRail.getVisibility()==View.VISIBLE && !isDescendant(mRail,focused)){
+            if(code==KeyEvent.KEYCODE_DPAD_RIGHT && mRail!=null && !isDescendant(mRail,focused)){
                 boolean atEdge=false;
                 if(focused!=null){
                     int[] loc=new int[2];focused.getLocationOnScreen(loc);
@@ -872,6 +872,11 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         if(ink.pengfei.lvguo.ui.widget.PosterCard.dismissActive())return;   // 先关封面上的「移除」蒙层
         if(isOverlayOpen()){closeOverlay();return;}
         if(mCur==TAB_FEED && (!isFeedMasked() || feedIsFullscreen()) && embeddedPlaybackBack())return;
+        // 果多：主页面（推荐/首页/发现/榜单/我的）返回键 = 先调出右侧胶囊菜单；菜单开着再按 = 退出
+        if(mCur==TAB_HOME || mCur==TAB_FILTER || mCur==TAB_RANK || mCur==TAB_ME){
+            if(!navMode){showNavMode();return;}
+            hideNavMode();confirmExit();return;
+        }
         // 设置页返回「我的」，焦点回到「设置」按钮
         Page page=mPages[mCur];
         if(page!=null && page.onBack())return;
@@ -882,6 +887,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             if(home instanceof ink.pengfei.lvguo.ui.page.HomePage)((ink.pengfei.lvguo.ui.page.HomePage)home).focusSearchButton();
             return;
         }
+        if (!navMode) { showNavMode(); return; }   // 果多：第一次返回调出胶囊菜单
+        hideNavMode();
         confirmExit();
     }
 
@@ -904,7 +911,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     private void syncRail(){
         if(mRail==null)return;
         mRail.removeCallbacks(navHideTask);
-        if(mCur==TAB_FEED){mRail.setVisibility(View.INVISIBLE);return;}
+        if(mCur==TAB_FEED || !navMode){mRail.setVisibility(View.INVISIBLE);return;}
         mRail.setAlpha(1f); mRail.setTranslationX(0f);
         mRail.setVisibility(View.VISIBLE);
         mRail.bringToFront();
@@ -951,16 +958,31 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         }
     }
 
+    /** 按返回键调出胶囊菜单：滑入显示，5 秒无操作自动收起。 */
     public void showNavMode() {
         if (mRail == null || mNavBoxes.isEmpty()) return;
         navMode = true;
         navSel = Math.max(0, mNavBoxes.indexOf(navBoxOfTab(mCur)));
         paintNavMode();
+        mRail.removeCallbacks(navHideTask);
+        mRail.setVisibility(View.VISIBLE);
+        mRail.bringToFront();
+        mRail.animate().cancel();
+        mRail.setAlpha(0f);
+        mRail.setTranslationX(Ui.dp(this, 26));
+        mRail.animate().alpha(1f).translationX(0f).setDuration(170)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+        mRail.postDelayed(navHideTask, 5000);
     }
 
     public void hideNavMode() {
         navMode = false;
         paintNavMode();
+        if (mRail == null) return;
+        mRail.removeCallbacks(navHideTask);
+        mRail.animate().cancel();
+        mRail.animate().alpha(0f).translationX(Ui.dp(this, 26)).setDuration(150)
+                .withEndAction(() -> { if (!navMode) mRail.setVisibility(View.INVISIBLE); }).start();
     }
 
     private View navBoxOfTab(int tab) {
