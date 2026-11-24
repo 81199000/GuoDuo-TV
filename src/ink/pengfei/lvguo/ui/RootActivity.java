@@ -200,7 +200,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
         FrameLayout.LayoutParams contentLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        contentLp.leftMargin = Ui.dp(this, Ui.RAIL_W);
+        contentLp.leftMargin = 0;                     // 果多：导航在右侧，左边不留边
+        contentLp.rightMargin = Ui.dp(this, 152);     // 右边给胶囊菜单让位
         mRoot.addView(mContent, contentLp);
 
         // 导航展开时压在内容上的左侧渐变，保证文字可读；收起时完全透明。
@@ -208,11 +209,17 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mRailScrim.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{Ui.alpha(Ui.BG, 0xFA), Ui.alpha(Ui.BG, 0xE6), Ui.alpha(Ui.BG, 0x80), Ui.alpha(Ui.BG, 0x00)}));
         mRailScrim.setAlpha(0f);
+        mRailScrim.setVisibility(View.GONE);
         mRoot.addView(mRailScrim, new FrameLayout.LayoutParams(Ui.dp(this, 620), ViewGroup.LayoutParams.MATCH_PARENT));
 
         mRail = buildRail();
-        mRoot.addView(mRail, new FrameLayout.LayoutParams(Ui.dp(this, Ui.RAIL_W), ViewGroup.LayoutParams.MATCH_PARENT));
-        mRoot.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> {
+        // 果多：右侧液态玻璃菜单浮层，按返回键调出，5 秒无操作自动收起
+        // 果多：胶囊菜单常驻右侧
+        FrameLayout.LayoutParams railLp = new FrameLayout.LayoutParams(Ui.dp(this, 112), ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        railLp.rightMargin = Ui.dp(this, 28);
+        mRoot.addView(mRail, railLp);
+                mRoot.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> {
             setRailOpen(isDescendant(mRail, newFocus));
             rememberHorizontalFocus(newFocus);
             rememberPageFocus(newFocus);
@@ -293,9 +300,9 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         LinearLayout rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setClipChildren(false);
-        rail.setPadding(0, Ui.dp(this, 22), 0, Ui.dp(this, 16));   // 6 项 × 70dp + logo 刚好放进 540dp 高度
+        rail.setPadding(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10));
         // 导航与内容区分开：导航用卡片色底（浅色=白、深色=比背景亮一级），内容区是页面底色
-        rail.setBackground(Ui.glass(this, 0));   // 果多：玻璃导航（半透明冷炭 + 1px 高光描边）
+        rail.setBackground(Ui.glass(this, 26));   // 果多：右侧液态玻璃胶囊
 
         // Logo：果子标 + 下方「绿果TV」字标（TV 用主题色），和菜单文字一起显示 / 隐藏
         LinearLayout logoRow = Ui.column(this);
@@ -303,7 +310,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         android.widget.ImageView mark = new android.widget.ImageView(this);
         mark.setImageResource(ink.pengfei.lvguo.R.drawable.logo_mark);
         mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        logoRow.addView(mark, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44)));
+        logoRow.addView(mark, Ui.lp(Ui.dp(this, 32), Ui.dp(this, 32)));
         android.text.SpannableString word = new android.text.SpannableString("果多");
         mRailWordmark = Ui.text(this, "", 13, Ui.TEXT, true);
         mRailWordmark.setText(word);
@@ -312,8 +319,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         LinearLayout.LayoutParams llp = Ui.lp(-2, -2);
         llp.topMargin = Ui.dp(this, 3);
         logoRow.addView(mRailWordmark, llp);
-        LinearLayout.LayoutParams logoLp = Ui.lp(Ui.dp(this, Ui.RAIL_W), -2);
-        logoLp.bottomMargin = Ui.dp(this, railLabels() ? 8 : 20);
+        LinearLayout.LayoutParams logoLp = Ui.lp(-1, -2);
+        logoLp.bottomMargin = Ui.dp(this, 10);
         mLogoRow = logoRow;
         rail.addView(logoRow, logoLp);
 
@@ -354,7 +361,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             barLp.bottomMargin = Ui.dp(this, 6);
             box.addView(bar, barLp);
 
-            IconView icon = new IconView(this, NAV_ICONS[i], railLabels() ? 26 : 28);
+            IconView icon = new IconView(this, NAV_ICONS[i], 22);
             TextView label = navLabel(NAV_TITLES[i]);
             box.addView(navContent(icon, label), new FrameLayout.LayoutParams(-1, -1));
 
@@ -380,21 +387,50 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             it.bar = bar;
             it.icon = icon;
             it.label = label;
+            registerNavEntry(box, () -> { for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay(); switchTab(idx, false); });
+            if(mNavItems.isEmpty()==false){
+                NavItem prev=mNavItems.get(mNavItems.size()-1);
+                box.setNextFocusUpId(prev.box.getId());
+                prev.box.setNextFocusDownId(box.getId());
+            }
             mNavItems.add(it);
         }
+        // 搜索 / 手机遥控：也收进右侧胶囊菜单
+        addRailAction(menuItems, "搜索", IconView.SEARCH, this::openSearch);
+        addRailAction(menuItems, "手机遥控", IconView.PHONE, () -> ink.pengfei.lvguo.remote.Pairing.show(this));
         return rail;
+    }
+
+    /** 胶囊菜单里的「动作项」：点了就执行，不切页。 */
+    private void addRailAction(LinearLayout menuItems, String title, int iconType, Runnable action) {
+        FrameLayout box = new FrameLayout(this);
+        box.setFocusable(true);
+        box.setFocusableInTouchMode(true);
+        box.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        box.setId(View.generateViewId());
+        box.setContentDescription(title);
+        if (Build.VERSION.SDK_INT >= 26) box.setDefaultFocusHighlightEnabled(false);
+        IconView icon = new IconView(this, iconType, 22);
+        TextView label = navLabel(title);
+        box.addView(navContent(icon, label), new FrameLayout.LayoutParams(-1, -1));
+        final IconView fIcon = icon;
+        box.setOnFocusChangeListener((v, has) -> {
+            box.setBackground(has ? Ui.round(this, Ui.FOCUS_FILL, 18) : null);
+            int color = has ? Ui.ON_FOCUS : Ui.TEXT_3;
+            fIcon.setColor(color); label.setTextColor(color);
+            label.setTypeface(android.graphics.Typeface.defaultFromStyle(has ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
+        });
+        box.setOnClickListener(v -> { for (int g = 0; g < 8 && isOverlayOpen(); g++) closeOverlay(); action.run(); });
+        registerNavEntry(box, action);
+        menuItems.addView(box, lp2());
     }
 
     /** 导航文字（图标下方两个字），可在 设置 → 外观 关掉。 */
     public static boolean railLabels() { return ink.pengfei.lvguo.App.prefs().getBoolean("rail_labels", true); }
 
     private LinearLayout.LayoutParams lp2() {
-        boolean labels = railLabels();
-        // 六个入口在常见 540dp 高的电视上一屏放下，焦点移动不需要滚动导航。
-        int w = labels ? 72 : 60, h = labels ? 64 : 60;
-        LinearLayout.LayoutParams lp = Ui.lp(Ui.dp(this, w), Ui.dp(this, h));
-        lp.leftMargin = Ui.dp(this, (Ui.RAIL_W - w) / 2);
-        lp.bottomMargin = Ui.dp(this, labels ? 6 : 8);
+        LinearLayout.LayoutParams lp = Ui.lp(-1, Ui.dp(this, 56));
+        lp.bottomMargin = Ui.dp(this, 2);
         return lp;
     }
 
@@ -406,12 +442,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     }
 
     private LinearLayout navContent(IconView icon, TextView label) {
+        // 果多胶囊菜单：上图标、下文字
         LinearLayout col = Ui.column(this);
         col.setGravity(Gravity.CENTER);
         col.addView(icon);
-        LinearLayout.LayoutParams lbp = Ui.lp(-2, -2); lbp.topMargin = Ui.dp(this, 3);
+        LinearLayout.LayoutParams lbp = Ui.lp(-2, -2); lbp.topMargin = Ui.dp(this, 4);
         col.addView(label, lbp);
-        label.setVisibility(railLabels() ? View.VISIBLE : View.GONE);
+        label.setVisibility(View.VISIBLE);
         return col;
     }
 
@@ -456,6 +493,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
         // 搜索页从首页右上角进入：导航上点亮「首页」
         for (NavItem it : mNavItems) paintNav(it, it.index == navIndex(index));
+        syncRail();
+        if(navMode){navSel=Math.max(0,mNavBoxes.indexOf(navBoxOfTab(index)));paintNavMode();}
 
         if (mPages[index] == null) {
             mPages[index] = createPage(index);
@@ -677,6 +716,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     private long backDownTime=-1;
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if(mRoot==null)return super.dispatchKeyEvent(event);
+        if(navMode && event.getKeyCode()==KeyEvent.KEYCODE_BACK){hideNavMode();return true;}
         if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){
             if(event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0)backDownTime=event.getDownTime();
             if(event.getAction()==KeyEvent.ACTION_UP){
@@ -692,6 +732,42 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             return super.dispatchKeyEvent(event);
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event);
+        if(navMode){
+            int code=event.getKeyCode();
+            if(code==KeyEvent.KEYCODE_DPAD_UP){navSel=Math.max(0,navSel-1);paintNavMode();return true;}
+            if(code==KeyEvent.KEYCODE_DPAD_DOWN){navSel=Math.min(mNavBoxes.size()-1,navSel+1);paintNavMode();return true;}
+            if(code==KeyEvent.KEYCODE_DPAD_CENTER||code==KeyEvent.KEYCODE_ENTER||code==KeyEvent.KEYCODE_NUMPAD_ENTER){
+                Runnable run=mNavActions.get(Math.max(0,Math.min(navSel,mNavActions.size()-1)));
+                hideNavMode();run.run();
+                mRoot.post(()->{Page pg=mPages[mCur];if(pg!=null)pg.focusFirst();});
+                return true;
+            }
+            if(code==KeyEvent.KEYCODE_DPAD_LEFT){
+                hideNavMode();Page page=mPages[mCur];if(page!=null)page.focusFirst();return true;
+            }
+            if(code==KeyEvent.KEYCODE_DPAD_RIGHT)return true;
+        }
+        if(!isOverlayOpen()){
+            int code=event.getKeyCode();
+            View focused=currentFocus();
+            if(code==KeyEvent.KEYCODE_DPAD_RIGHT && mRail!=null && mRail.getVisibility()==View.VISIBLE && !isDescendant(mRail,focused)){
+                boolean atEdge=false;
+                if(focused!=null){
+                    int[] loc=new int[2];focused.getLocationOnScreen(loc);
+                    atEdge=loc[0]+focused.getWidth()>=mRoot.getWidth()-Ui.dp(this,8);
+                }
+                View next=focused==null?null:android.view.FocusFinder.getInstance().findNextFocus(mRoot,focused,View.FOCUS_RIGHT);
+                boolean overflow=next==null;
+                if(next!=null){int[] nl=new int[2];next.getLocationOnScreen(nl);
+                    overflow=nl[0]+next.getWidth()>mContent.getWidth()+Ui.dp(this,4);}
+                android.util.Log.d("GDRAIL","right ovf="+overflow+" cw="+mContent.getWidth());
+                if(overflow){showNavMode();return true;}
+            }
+            if(code==KeyEvent.KEYCODE_DPAD_LEFT && focused!=null && isDescendant(mRail,focused)){
+                Page page=mPages[mCur];
+                if(page!=null){page.focusFirst();return true;}
+            }
+        }
         if (mCur == TAB_FEED && isFeedMasked() && !isOverlayOpen() && !isDescendant(mRail, currentFocus())) {
             int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
@@ -806,10 +882,6 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             if(home instanceof ink.pengfei.lvguo.ui.page.HomePage)((ink.pengfei.lvguo.ui.page.HomePage)home).focusSearchButton();
             return;
         }
-        if(!isDescendant(mRail,currentFocus())){
-            focusNav(mCur);return;
-        }
-        if(mCur!=TAB_HOME){switchTab(TAB_HOME,false);focusNav(TAB_HOME);return;}
         confirmExit();
     }
 
@@ -826,15 +898,114 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     public void focusFeed(){focusEmbeddedPlayback();}
     @Override protected void focusPlaybackNavigation(){focusNav(TAB_FEED);}
     @Override protected void onPlaybackFullscreenChanged(boolean fullscreen){
-        mRail.setVisibility(fullscreen?View.GONE:View.VISIBLE);
-        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)mContent.getLayoutParams();
-        lp.leftMargin=fullscreen?0:Ui.dp(this,Ui.RAIL_W);mContent.setLayoutParams(lp);
+        syncRail();
+    }
+    /** 胶囊菜单：除了「推荐」在放视频，其它页常驻右侧。 */
+    private void syncRail(){
+        if(mRail==null)return;
+        mRail.removeCallbacks(navHideTask);
+        if(mCur==TAB_FEED){mRail.setVisibility(View.INVISIBLE);return;}
+        mRail.setAlpha(1f); mRail.setTranslationX(0f);
+        mRail.setVisibility(View.VISIBLE);
+        mRail.bringToFront();
+    }
+    /** 推荐里退出播放 → 回首页。 */
+    @Override protected void leaveFeedToHome(){
+        switchTab(TAB_HOME,false);
     }
 
     public void setCoverBackground(String url){if(mCoverBackdrop!=null)mCoverBackdrop.showCover(url,false);}
     public void seedCoverBackground(String url){if(mCoverBackdrop!=null)mCoverBackdrop.seed(url);}
 
     private boolean intentionalRailFocus;
+    /** 果多：胶囊菜单用「自管焦点」——内容区按到最后再按右进入，上下选择，确认执行。 */
+    private final java.util.List<View> mNavBoxes = new java.util.ArrayList<>();
+    private final java.util.List<Runnable> mNavActions = new java.util.ArrayList<>();
+    private boolean navMode;
+    private int navSel;
+
+    private void registerNavEntry(View box, Runnable action) {
+        mNavBoxes.add(box);
+        mNavActions.add(action);
+    }
+
+    /** 菜单选中态：选中的那格白底黑字。 */
+    private void paintNavMode() {
+        for (int i = 0; i < mNavBoxes.size(); i++) {
+            View box = mNavBoxes.get(i);
+            boolean sel = navMode && i == navSel;
+            box.setBackground(sel ? Ui.round(this, Ui.FOCUS_FILL, 18) : null);
+            int color = sel ? Ui.ON_FOCUS : Ui.TEXT_3;
+            applyNavColor(box, color);
+        }
+    }
+
+    private void applyNavColor(View box, int color) {
+        if (!(box instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup g = (android.view.ViewGroup) box;
+        for (int n = 0; n < g.getChildCount(); n++) {
+            View child = g.getChildAt(n);
+            if (child instanceof IconView) ((IconView) child).setColor(color);
+            else if (child instanceof android.widget.TextView) ((android.widget.TextView) child).setTextColor(color);
+            else if (child instanceof android.view.ViewGroup) applyNavColor(child, color);
+        }
+    }
+
+    public void showNavMode() {
+        if (mRail == null || mNavBoxes.isEmpty()) return;
+        navMode = true;
+        navSel = Math.max(0, mNavBoxes.indexOf(navBoxOfTab(mCur)));
+        paintNavMode();
+    }
+
+    public void hideNavMode() {
+        navMode = false;
+        paintNavMode();
+    }
+
+    private View navBoxOfTab(int tab) {
+        NavItem it = navItem(tab);
+        return it == null ? null : it.box;
+    }
+    private boolean navMenuShowing;
+    private final Runnable navHideTask = () -> hideNavMenu(false);
+
+    /** 调出右侧液态玻璃菜单，焦点落在当前页那一项。 */
+    public void showNavMenu() {
+        if (mRail == null) return;
+        navMenuShowing = true;
+        mRail.setVisibility(View.VISIBLE);
+        mRail.animate().cancel();
+        mRail.setAlpha(0f); mRail.setTranslationX(Ui.dp(this, 26));
+        mRail.animate().alpha(1f).translationX(0f).setDuration(170)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+        NavItem it = navItem(mCur);
+        if (it != null) { intentionalRailFocus = true; try { it.box.requestFocus(); } finally { intentionalRailFocus = false; } }
+        scheduleNavHide();
+    }
+
+    public void scheduleNavHide() {
+        if (mRail == null) return;
+        mRail.removeCallbacks(navHideTask);
+        mRail.postDelayed(navHideTask, 5000);   // 5 秒无操作自动收起
+    }
+
+    public void hideNavMenu(boolean refocus) {
+        if (mRail == null || mRail.getVisibility() != View.VISIBLE) return;
+        navMenuShowing = false;
+        mRail.removeCallbacks(navHideTask);
+        mRail.animate().cancel();
+        mRail.animate().alpha(0f).translationX(Ui.dp(this, 26)).setDuration(160).withEndAction(() -> {
+            if (!navMenuShowing) mRail.setVisibility(View.INVISIBLE);
+        }).start();
+        if (refocus) {
+            Page page = mPages[mCur];
+            if (page != null) page.focusFirst(); else mContent.requestFocus();
+        }
+    }
+
+    public boolean navMenuVisible() { return mRail != null && mRail.getVisibility() == View.VISIBLE; }
+
     /** 导航项的显示顺序：首页、刷剧、榜单、分类、我的、设置（和添加顺序一致）。 */
     private List<NavItem> railOrder() { return new ArrayList<>(mNavItems); }
 
