@@ -60,7 +60,6 @@ public final class UpdateManager {
 
     /** 首页恢复时调用：每次冷启动立即检查；同一次进程内按间隔节流；有后台下好的新版本则提示安装。绝不抛异常。 */
     public static void onHomeResume(Activity host) {
-        if (true) return;   // 果多：不连第三方更新服务器
         try {
             resumePendingInstall(host);
             if (state == State.READY) { promptReadyOnce(host); return; }
@@ -151,14 +150,13 @@ public final class UpdateManager {
         });
     }
 
-    /** 自动弹窗策略：签名模块更新只在关于页展示；忽略过的版本不再打扰。 */
+    /** 自动弹窗策略：同一个新版本每次打开 App 只自动提示一次（点了「以后再说」本次就不再弹，下次打开再提醒）。 */
+    private static volatile int promptedCode;
     private static boolean shouldPrompt(UpdateInfo i) {
-        return !i.quiet() && !ignored(i);
+        return !i.quiet() && promptedCode != i.versionCode;
     }
 
-    private static boolean ignored(UpdateInfo i) {
-        return prefs().getInt(P_IGNORED, 0) == i.versionCode;
-    }
+    private static boolean ignored(UpdateInfo i) { return false; }
 
     /** 关于页展示：有待安装的新版本时返回版本名，否则返回 null。 */
     public static String availableVersion() {
@@ -171,14 +169,15 @@ public final class UpdateManager {
     private static void showFound(Activity host) {
         final UpdateInfo i = info;
         if (i == null || host.isFinishing()) return;
-        String msg = String.format(Locale.US, "%s · %.1f MB", i.versionName, i.size / 1048576.0)
-                + (i.notes.isEmpty() ? "" : "\n\n" + i.notes);
+        promptedCode = i.versionCode;
+        String cur = UpdateChecker.versionName(host);
+        String msg = String.format(Locale.US, "当前 %s → 新版 %s · %.1f MB", cur == null ? "" : cur.split("-")[0], i.versionName, i.size / 1048576.0)
+                + (i.notes.isEmpty() ? "" : "\n\n更新内容\n" + i.notes);
         String title = "发现新版本 " + i.versionName;
-        // 可忽略：记住这一版，之后不再自动弹窗，只能在关于页手动更新
-        UpdateDialog.Btn ignore = new UpdateDialog.Btn("忽略本次更新", false, () ->
-                prefs().edit().putInt(P_IGNORED, i.versionCode).apply());
-        UpdateDialog.Btn go = new UpdateDialog.Btn("更新", true, () -> { startDownload(host, i, true); showProgress(host); });
-        new UpdateDialog(host, title, msg, false, null, ignore, go);
+        UpdateDialog.Btn later = new UpdateDialog.Btn("以后再说", false, null);
+        // 一键更新：下载（带进度）→ 校验 → 直接交给系统安装 → 装完自动重新打开
+        UpdateDialog.Btn go = new UpdateDialog.Btn("一键更新", true, () -> { startDownload(host, i, true); showProgress(host); });
+        new UpdateDialog(host, title, msg, false, null, later, go);
     }
 
     private static void showProgress(Activity host) {
@@ -259,7 +258,7 @@ public final class UpdateManager {
 
     private static boolean isForeground(Activity a) { return !a.isFinishing() && !a.isDestroyed(); }
 
-    private static final int INSTALL_COUNTDOWN = 5;
+    private static final int INSTALL_COUNTDOWN = 3;
 
     /** 安装前先倒计时：系统安装自身会结束当前进程，不提示的话看起来像闪退。 */
     private static void install(Activity host) {
@@ -295,7 +294,7 @@ public final class UpdateManager {
     }
 
     private static String countdownText(int sec) {
-        return sec + " 秒后安装，完成后自动重新打开。";
+        return sec + " 秒后进入系统安装，选「继续更新」，装好后按「打开」即可。";
     }
 
     /** 用户去系统设置里放行「安装未知应用」后回到应用：继续刚才的安装。 */

@@ -33,7 +33,8 @@ final class UpdateDialog {
         panel.addView(Ui.text(host, title, 22, Ui.TEXT, true), Ui.lp(-1, -2));
 
         body = Ui.text(host, message == null ? "" : message, 15, Ui.TEXT_2, false);
-        body.setMaxLines(progress ? 2 : 9);
+        body.setMaxLines(progress ? 2 : 14);
+        body.setLineSpacing(Ui.dp(host, 3), 1f);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams bl = Ui.lp(-1, -2); bl.topMargin = Ui.dp(host, 14);
         panel.addView(body, bl);
@@ -76,7 +77,7 @@ final class UpdateDialog {
         Window w = dialog.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(Math.min(Ui.dp(host, 520), host.getResources().getDisplayMetrics().widthPixels - Ui.dp(host, 40)), -2);
+            w.setLayout(Math.min(Ui.dp(host, 600), host.getResources().getDisplayMetrics().widthPixels - Ui.dp(host, 40)), -2);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(.55f);
         }

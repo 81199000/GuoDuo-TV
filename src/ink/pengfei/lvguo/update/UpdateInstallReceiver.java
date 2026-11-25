@@ -16,9 +16,16 @@ public final class UpdateInstallReceiver extends BroadcastReceiver {
         switch (status) {
             case PackageInstaller.STATUS_PENDING_USER_ACTION: {
                 Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (confirm != null) {
+                boolean started = false;
+                if (confirm != null && ctx.getPackageManager().resolveActivity(confirm, 0) != null) {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try { ctx.startActivity(confirm); } catch (Throwable ignored) {}
+                    try { ctx.startActivity(confirm); started = true; } catch (Throwable ignored) {}
+                }
+                // 系统没有会话确认页：放弃这个会话，改走标准安装页
+                if (!started) {
+                    int id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+                    if (id >= 0) try { ctx.getPackageManager().getPackageInstaller().abandonSession(id); } catch (Throwable ignored) {}
+                    UpdateInstaller.fallbackFromReceiver(ctx);
                 }
                 break;
             }

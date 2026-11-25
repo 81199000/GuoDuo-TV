@@ -22,12 +22,32 @@ final class UpdateInstaller {
 
     /** @return 是否已成功把安装交给系统（弹确认界面由系统/接收器处理） */
     static boolean install(Activity a, File apk) {
+        // 小米电视等：系统安装器没有会话确认页（CONFIRM_INSTALL 解析不到，会话提交后被系统静默丢掉），直接走标准安装页
+        if (!sessionConfirmSupported(a)) return legacyInstall(a, apk);
         if (sessionInstall(a, apk)) return true;
         return legacyInstall(a, apk);
     }
 
+    static boolean sessionConfirmSupported(android.content.Context c) {
+        try {
+            Intent probe = new Intent("android.content.pm.action.CONFIRM_INSTALL");
+            return c.getPackageManager().resolveActivity(probe, 0) != null
+                    || !c.getPackageManager().queryIntentActivities(probe, 0).isEmpty();
+        } catch (Throwable e) { return false; }
+    }
+
+    /** 会话确认页拉不起来时（接收器里调用）：用刚才那个安装包走标准安装页。 */
+    static volatile File lastApk;
+    static void fallbackFromReceiver(android.content.Context ctx) {
+        File f = lastApk;
+        android.app.Activity top = ink.pengfei.lvguo.App.topActivity();
+        if (f == null || !f.isFile()) return;
+        if (top != null) top.runOnUiThread(() -> legacyInstall(top, f));
+    }
+
     /** PackageInstaller 会话安装：写入 APK 后 commit，系统通过 UpdateInstallReceiver 弹确认/授权界面。 */
     private static boolean sessionInstall(Activity a, File apk) {
+        lastApk = apk;
         try {
             if (apk == null || !apk.isFile() || apk.length() <= 0) return false;
             PackageInstaller pi = a.getPackageManager().getPackageInstaller();
@@ -62,12 +82,12 @@ final class UpdateInstaller {
     }
 
     /** 老式回退：FileProvider + ACTION_VIEW / ACTION_INSTALL_PACKAGE。 */
-    private static boolean legacyInstall(Activity a, File apk) {
+    static boolean legacyInstall(Activity a, File apk) {
         try {
             if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
                 pending = apk;
                 try {
-                    Toast.makeText(a, "请允许安装未知应用，返回后自动继续", Toast.LENGTH_LONG).show();
+                    Toast.makeText(a, "首次更新需要允许 GuoDuo 安装应用：打开开关后按返回，会自动继续安装", Toast.LENGTH_LONG).show();
                     a.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                             Uri.parse("package:" + a.getPackageName())));
                 } catch (Throwable ignored) {}

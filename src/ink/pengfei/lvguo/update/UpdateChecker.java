@@ -44,15 +44,15 @@ final class UpdateChecker {
     private static Result checkPackage(Context c, String packageName, int cur, String version) {
         try {
             if (cur < 0) return new Result(false, null);
-            ua = packageName + "/" + version + " (" + cur + ")";
-            String url = UpdateConfig.BASE + "/api/v1/check?app=" + URLEncoder.encode(packageName, "UTF-8")
-                    + "&versionCode=" + cur + "&channel=" + UpdateConfig.channel(c);
+            ua = "GuoDuo-TV/" + version + " (" + cur + ")";
+            String url = UpdateConfig.MANIFEST + "?t=" + (System.currentTimeMillis() / 60000);   // 每分钟一个新地址，绕过缓存
             HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
             try {
                 h.setConnectTimeout(UpdateConfig.CONNECT_TIMEOUT_MS);
                 h.setReadTimeout(UpdateConfig.READ_TIMEOUT_MS);
                 h.setRequestProperty("User-Agent", ua);
                 h.setRequestProperty("Accept", "application/json");
+                h.setRequestProperty("Cache-Control", "no-cache");
                 if (h.getResponseCode() != 200) return new Result(false, null);
                 try (InputStream in = h.getInputStream()) {
                     ByteArrayOutputStream bo = new ByteArrayOutputStream();
@@ -60,14 +60,12 @@ final class UpdateChecker {
                     int n, total = 0;
                     while ((n = in.read(buf)) > 0 && (total += n) < 65536) bo.write(buf, 0, n);
                     JSONObject j = new JSONObject(bo.toString("UTF-8"));
-                    if (!j.optBoolean("update")) return new Result(true, null);
+                    // 清单：{version, versionCode, url, sha256, size, notes}
+                    if (!j.has("versionName")) j.put("versionName", j.optString("version"));
                     UpdateInfo info = new UpdateInfo(j, cur);
-                    // A stale registry must never make a newer install "upgrade"
-                    // to a numerically older release.
-                    if (info.valid() && info.versionCode > cur && olderNumericVersion(info.versionName, version))
-                        return new Result(true, null);
-                    // 服务端说有更新，但数据不完整 / 版本其实不更高：当作没查成，不打扰用户
-                    return info.valid() && info.versionCode > cur ? new Result(true, info) : new Result(false, null);
+                    if (!info.valid()) return new Result(false, null);
+                    if (info.versionCode <= cur || olderNumericVersion(info.versionName, version)) return new Result(true, null);
+                    return new Result(true, info);
                 }
             } finally { h.disconnect(); }
         } catch (Throwable e) {
