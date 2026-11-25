@@ -18,7 +18,7 @@ public final class Pairing {
     public static void showSearch(Activity host) { show(host, "用手机输入", "手机扫码搜索，点选后在电视播放", "#search"); }
     public static void show(Activity host, String titleText, String hintText, String hash) {
         dismiss();
-        host.startService(new Intent(host,LocalService.class));
+        try{host.startService(new Intent(host,LocalService.class));}catch(IllegalStateException ignored){}
         Dialog dialog=new Dialog(host);
         Ui.closeOnBack(dialog);
         active=new java.lang.ref.WeakReference<>(dialog);

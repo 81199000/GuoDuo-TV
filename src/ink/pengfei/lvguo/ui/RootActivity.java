@@ -112,7 +112,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         ink.pengfei.lvguo.net.LibrarySync.preloadHistory();
         buildShell();
         ink.pengfei.lvguo.net.Browse.preloadFilters();
-        startService(new Intent(this,ink.pengfei.lvguo.remote.LocalService.class));
+        // 电视在屏保 / 待机时拉起会被系统当成后台启动，startService 抛异常会让整个首页崩掉：失败就等回到前台再起
+        try{startService(new Intent(this,ink.pengfei.lvguo.remote.LocalService.class));}catch(IllegalStateException e){android.util.Log.w("GuoDuo","LocalService deferred: "+e.getMessage());}
         switchTab(TAB_HOME,true);
         focusNav(TAB_HOME);
         // 导航默认收起：启动后把焦点交给内容区（首页数据到达后会再落到第一张卡）。
@@ -158,6 +159,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         if(ink.pengfei.lvguo.care.RestMode.enforce(this))return;
         if(startupFrameDrawn)StartupGate.drawn();
         if(toLoginIfNeeded())return;
+        try{startService(new Intent(this,ink.pengfei.lvguo.remote.LocalService.class));}catch(IllegalStateException ignored){}
         restWatch.run();
         // 播放器会把全局调色板强制成深色；返回后恢复 App 选定的主题，后续新建的视图才一致。
         Ui.applyTheme(this);
@@ -707,6 +709,9 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             if (event.getKeyCode() == KeyEvent.KEYCODE_MENU) { if (event.getAction() == KeyEvent.ACTION_DOWN) mHomeMenu.hide(); return true; }
             if (mHomeMenu.handleKey(event)) return true;
         }
+        // 首页「类别」玻璃下拉开着：上下选、确定进
+        if (mCur == TAB_HOME && !isOverlayOpen() && mPages[TAB_HOME] instanceof HomePage
+                && ((HomePage) mPages[TAB_HOME]).handleKey(event)) return true;
         if (mCur == TAB_FEED && !isFeedMasked() && !isOverlayOpen() && !isDescendant(mRail,currentFocus())) {
             if(playbackKey(event))return true;
             return super.dispatchKeyEvent(event);

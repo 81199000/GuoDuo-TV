@@ -50,6 +50,7 @@ public final class GlassMenu extends LinearLayout {
     private final List<Item> items = new ArrayList<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Hold hold;
+    private boolean autoHideOn = true;
     private final Runnable autoHide = () -> {
         if (hold != null && hold.active()) { poke(); return; }
         hide();
@@ -108,6 +109,8 @@ public final class GlassMenu extends LinearLayout {
 
     public void setOnHidden(Runnable r) { onHidden = r; }
     public void setHold(Hold h) { hold = h; }
+    /** 用户主动点开的下拉（如首页「类别」）不自动收起，只有返回键 / 选了一项才收。 */
+    public void setAutoHide(boolean on) { autoHideOn = on; poke(); }
     public boolean isShowing() { return showing; }
     public int selectedIndex() { return selected; }
 
@@ -140,7 +143,7 @@ public final class GlassMenu extends LinearLayout {
     /** 有操作：重新计 5 秒。 */
     public void poke() {
         handler.removeCallbacks(autoHide);
-        if (showing) handler.postDelayed(autoHide, AUTO_HIDE_MS);
+        if (showing && autoHideOn) handler.postDelayed(autoHide, AUTO_HIDE_MS);
     }
 
     /** 子面板打开期间不自动收起；子面板关掉后调 poke() 重新计时。 */

@@ -48,6 +48,27 @@ public final class Browse {
         if(!result.items.isEmpty())Catalog.merge(result.items);
         return result;
     }
+    /** 果多首页：某个分区（all / human / comic_series_rank / ai_playlet / series_album）里的某个榜。 */
+    public static Result rankIn(String zone,String board,int offset,String session) throws Exception {
+        return page(zone==null||zone.isEmpty()?"all":zone,board,"",offset,session);
+    }
+    /** 某个分区下服务端给的榜单列表（{id, 名称}，如 热播榜 / 新剧榜 / 必看榜…），来自榜单接口的 cell_selector。 */
+    public static List<String[]> zoneBoards(String zone) throws Exception {
+        if(categorySelector==null)try{categorySelector=new JSONObject(ink.pengfei.lvguo.App.prefs().getString("category_selector_v2","{}"));}catch(Exception ignored){}
+        List<String[]> out=parseZoneBoards(categorySelector,zone);
+        if(out.isEmpty()){page("all",Repo.BOARD_RECOMMEND,"",0,null);out=parseZoneBoards(categorySelector,zone);}
+        return out;
+    }
+    private static List<String[]> parseZoneBoards(JSONObject selector,String zone){
+        List<String[]> out=new ArrayList<>();
+        JSONObject top=selector==null?null:selector.optJSONObject("outer_row");JSONArray outer=top==null?null:top.optJSONArray("items");
+        for(int n=0;outer!=null&&n<outer.length();n++){
+            JSONObject item=outer.optJSONObject(n);if(item==null||!zone.equals(item.optString("selector_item_id")))continue;
+            JSONObject sub=item.optJSONObject("sub_cell_selector"),row=sub==null?null:sub.optJSONObject("outer_row");JSONArray items=row==null?null:row.optJSONArray("items");
+            for(int k=0;items!=null&&k<items.length();k++){JSONObject b=items.optJSONObject(k);if(b!=null&&!b.optString("selector_item_id").isEmpty())out.add(new String[]{b.optString("selector_item_id"),b.optString("show_name")});}
+        }
+        return out;
+    }
     // ------------------------------------------------------------ 为你推荐（登录账号的个性化推荐流）
 
     /** 红果「推荐」频道的固定栏目 / 方案 ID（tab_type=16；同 aston314/hongguo-tv）。 */
