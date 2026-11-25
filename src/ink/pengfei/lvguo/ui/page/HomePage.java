@@ -46,7 +46,7 @@ public class HomePage extends Page {
             {"human", "真人剧"}, {"comic_series_rank", "漫剧"}, {"ai_playlet", "AI剧"}, {"series_album", "系列剧"}};
     private static final int PILL_ZONES = 2;
     private static final int ROW_MAX = 20;
-    private static final int HEADER_DP = 64, BILLBOARD_DP = 150;
+    private static final int HEADER_DP = 42, BILLBOARD_DP = 150;
 
     /** 一行：分区 | 榜 | 标题 | 是否 Top 10。 */
     private static final class RowSpec {
@@ -97,7 +97,7 @@ public class HomePage extends Page {
 
         // 看板（跟着焦点换）
         info = Ui.column(ctx);
-        info.setPadding(dp(48), dp(HEADER_DP + 6), 0, 0);
+        info.setPadding(dp(48), dp(HEADER_DP + 10), 0, 0);
         eyebrow = Ui.text(ctx, "", 12, Ui.ACCENT_TEXT, true);
         eyebrow.setLetterSpacing(.06f);
         info.addView(eyebrow, Ui.lp(-2, -2));
@@ -152,17 +152,11 @@ public class HomePage extends Page {
     }
 
     private View buildHeader() {
+        // 果多：logo / 搜索 / 设置 / 手机遥控都在全局顶部导航里，这里只留分区药丸
         bar = Ui.row(ctx);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(48), dp(14), dp(48), 0);
+        bar.setPadding(dp(44), dp(4), dp(48), 0);
         bar.setClipChildren(false);
-        ImageView mark = new ImageView(ctx);
-        mark.setImageResource(ink.pengfei.lvguo.R.drawable.logo_mark);
-        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        bar.addView(mark, Ui.lp(dp(30), dp(30)));
-        TextView name = Ui.text(ctx, "GuoDuo", 20, Ui.TEXT, true);
-        LinearLayout.LayoutParams nl = Ui.lp(-2, -2); nl.leftMargin = dp(10); nl.rightMargin = dp(24);
-        bar.addView(name, nl);
 
         chips.clear();
         chips.add(chip("全部", ""));
@@ -174,20 +168,9 @@ public class HomePage extends Page {
             LinearLayout.LayoutParams lp = Ui.lp(-2, dp(34)); lp.rightMargin = dp(8);
             bar.addView(c, lp);
         }
-        bar.addView(new View(ctx), Ui.lp(0, 1, 1));
-        searchButton = chip("搜索", null);
-        Ui.icon(searchButton, IconView.SEARCH, Ui.TEXT, 16);
-        searchButton.setOnClickListener(v -> host.openSearch());
-        bar.addView(searchButton, Ui.lp(-2, dp(34)));
-        phoneButton = chip("手机遥控", null);
-        Ui.icon(phoneButton, IconView.PHONE, Ui.TEXT, 16);
-        phoneButton.setOnClickListener(v -> ink.pengfei.lvguo.remote.Pairing.show(host));
-        LinearLayout.LayoutParams pl = Ui.lp(-2, dp(34)); pl.leftMargin = dp(8);
-        bar.addView(phoneButton, pl);
-        // 顶栏：上键停住，左右在行内走到头停住
-        for (TextView v : allChips()) v.setNextFocusUpId(v.getId());
+        // 药丸行：左右在行内走到头停住；上键交给 RootActivity（到顶部导航）
         chips.get(0).setNextFocusLeftId(chips.get(0).getId());
-        phoneButton.setNextFocusRightId(phoneButton.getId());
+        categoryChip.setNextFocusRightId(categoryChip.getId());
         paintChips();
         return bar;
     }
@@ -584,6 +567,7 @@ public class HomePage extends Page {
         List<View> secs = visibleSections();
         if (inHeader) {
             if (k == KeyEvent.KEYCODE_DPAD_DOWN && !secs.isEmpty()) focusRow(secs.get(0), f);
+            else if (k == KeyEvent.KEYCODE_DPAD_UP) host.focusTopNav();
             return true;
         }
         View sec = f;
@@ -651,8 +635,8 @@ public class HomePage extends Page {
 
     @Override public void bindNav(int id) { }
 
-    /** 从搜索页返回：焦点回到顶部的「搜索」。 */
-    public void focusSearchButton() { if (searchButton != null) searchButton.post(searchButton::requestFocus); }
+    /** 从搜索页返回：焦点回到首页内容。 */
+    public void focusSearchButton() { focusFirst(); }
 
     /** 给「我的」页「查看全部」拼图用：从第 from 部起取 4 张封面。 */
     static List<String> coversAfter(List<Series> items, int from) {

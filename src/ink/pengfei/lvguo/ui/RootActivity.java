@@ -202,7 +202,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
         FrameLayout.LayoutParams contentLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        contentLp.leftMargin = 0;   // 果多：左侧导航去掉，页面铺满，导航在右侧玻璃菜单里
+        contentLp.leftMargin = 0;   // 果多：左侧导航去掉，页面铺满；导航在顶部（mTopNav）
+        contentLp.topMargin = Ui.dp(this, TOP_NAV_DP);
         mRoot.addView(mContent, contentLp);
 
         // 导航展开时压在内容上的左侧渐变，保证文字可读；收起时完全透明。
@@ -228,7 +229,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mRoot.addView(mOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        buildHomeMenu();
+        buildTopNav();
         setContentView(mRoot);
     }
 
@@ -474,6 +475,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             }
         }
         Page p = mPages[index];
+        setTopNavShown(index != TAB_FEED);
+        paintTopNav();
         if (!force && index != TAB_FEED && !leavingFeed) Ui.enter(p.root, 0, 14, 220);   // 切换页面：轻微上浮淡入
         p.onShow();
         NavItem nav = navItem(index);
@@ -586,6 +589,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mOverlay.animate().cancel(); mOverlay.setAlpha(1f);
         Ui.enter(page.root, 40, 0, 240);   // 整页从右侧滑入
         mRail.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        if (mTopNav != null) mTopNav.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         mContent.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         page.onShow();
     }
@@ -611,6 +615,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mOverlay.setAlpha(1f);
         Ui.enter(mDetail.root, 40, 0, 240);   // 详情从右侧滑入
         mRail.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        if (mTopNav != null) mTopNav.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         mContent.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         mDetail.onEnter();
     }
@@ -638,6 +643,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         }
         mListPage = null;
         mContent.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        if (mTopNav != null) mTopNav.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         // 先把焦点还给原来的控件，再隐藏覆盖层：反过来的话系统会先把焦点塞给第一个可聚焦控件
         // （设置页会因此切到「通用」分类、重建右栏，原来那一行就没了）
         View back = mFocusBeforeOverlay; mFocusBeforeOverlay = null;
@@ -668,7 +674,6 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         super.onNewIntent(intent);
         String detail = intent.getStringExtra("open_detail");
         if (detail != null && mRoot != null) {
-            if (mHomeMenu != null) mHomeMenu.hide();
             if (!(isOverlayOpen() && mDetail != null && mDetail.root.getParent() == mOverlay && detail.equals(mDetail.seriesId()))) {
                 ink.pengfei.lvguo.model.Series s = new ink.pengfei.lvguo.model.Series();
                 s.seriesId = detail; s.title = intent.getStringExtra("open_detail_title"); s.cover = intent.getStringExtra("open_detail_cover");
@@ -678,7 +683,6 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         }
         int tab = intent.getIntExtra("open_tab", -1);
         if (tab >= 0 && mRoot != null) {
-            if (mHomeMenu != null) mHomeMenu.hide();
             for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay();
             switchTab(tab, false);
             Page page = mPages[tab];
@@ -704,10 +708,6 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
                 if(complete)handleBack();
             }
             return true;
-        }
-        if (mHomeMenu != null && mHomeMenu.isShowing()) {
-            if (event.getKeyCode() == KeyEvent.KEYCODE_MENU) { if (event.getAction() == KeyEvent.ACTION_DOWN) mHomeMenu.hide(); return true; }
-            if (mHomeMenu.handleKey(event)) return true;
         }
         // 首页「类别」玻璃下拉开着：上下选、确定进
         if (mCur == TAB_HOME && !isOverlayOpen() && mPages[TAB_HOME] instanceof HomePage
@@ -753,6 +753,15 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             focusNav(target.index);
             return true;
         }
+        // 顶部导航：左右在导航里走，下 = 回到页面
+        if (mTopNav != null && isDescendant(mTopNav, focused)) {
+            if (direction == View.FOCUS_DOWN) { if (mCur == TAB_FEED) focusFeed(); else focusPageRemembered(); return true; }
+            if (direction == View.FOCUS_UP) return true;
+            int at = mTopNavItems.indexOf(focused);
+            int to = at + (direction == View.FOCUS_RIGHT ? 1 : -1);
+            if (at >= 0 && to >= 0 && to < mTopNavItems.size()) mTopNavItems.get(to).requestFocus();
+            return true;
+        }
         Page page = mPages[mCur];
         if (page != null && isDescendant(page.root, focused)) {
             // Page widgets often provide an explicit edge target (for example the
@@ -779,7 +788,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
                 }
                 next.requestFocus(direction); return true;
             }
-            if (direction == View.FOCUS_LEFT) focusNav(mCur);
+            // 页面最上面再按上：到顶部导航的当前页
+            if (direction == View.FOCUS_UP) focusTopNav();
             return true;
         }
         return super.dispatchKeyEvent(event);
@@ -791,7 +801,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             if(event.getRepeatCount()==0)handleBack();return true;
         }
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            if (mHomeMenu != null && !isOverlayOpen()) showHomeMenu(); else openSettings();
+            // 菜单键：焦点跳到顶部导航（播放器里菜单键是呼出右侧玻璃菜单，由播放器自己处理）
+            if (!isOverlayOpen() && mCur != TAB_FEED) focusTopNav(); else if (!isOverlayOpen()) openSettings();
             return true;
         }
         return super.onKeyDown(keyCode, event);
@@ -821,11 +832,11 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         if(ink.pengfei.lvguo.ui.widget.PosterCard.dismissActive())return;   // 先关封面上的「移除」蒙层
         if(isOverlayOpen()){closeOverlay();return;}
         if(mCur==TAB_FEED && !isFeedMasked() && embeddedPlaybackBack())return;
-        // 果多：右侧玻璃菜单开着时再按返回 = 退出确认；没开时先给页面一次机会（搜索页清空关键词），否则呼出菜单
-        if(mHomeMenu!=null && mHomeMenu.isShowing()){mHomeMenu.hide();confirmExit();return;}
+        // 果多：返回键不呼出任何菜单——先给页面一次机会（滚回顶部 / 清空搜索），再回首页，首页再按 = 退出确认
         Page page=mPages[mCur];
         if(page!=null && page.onBack())return;
-        showHomeMenu();
+        if(mCur!=TAB_HOME){switchTab(TAB_HOME,false);Page home=mPages[TAB_HOME];if(home!=null)mRoot.post(home::focusFirst);return;}
+        confirmExit();
     }
 
     /** 显示「退出果多？」确认框。 */
@@ -864,56 +875,109 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         if (page != null && (f == null || !isDescendant(page.root, f))) focusPageRemembered();
     }
 
-    // ------------------------------------------------------------ 果多：右侧液态玻璃菜单（替代左侧导航）
+    // ------------------------------------------------------------ 果多：顶部导航（替代左侧导航 / 右侧菜单）
 
-    private ink.pengfei.lvguo.ui.widget.GlassMenu mHomeMenu;
-    private final List<Object[]> mHomeMenuTabs = new ArrayList<>();
+    public static final int TOP_NAV_DP = 58;
+    private LinearLayout mTopNav;
+    private final List<TextView> mTopNavItems = new ArrayList<>();
+    private final Map<TextView, Integer> mTopNavTab = new java.util.HashMap<>();
     private boolean mFeedPausedForDetail;
+    /** 动作项（不对应页面）：搜索 / 设置 / 手机遥控。 */
+    private static final int ACT_SEARCH = -2, ACT_SETTINGS = -3, ACT_PHONE = -4;
 
-    private void buildHomeMenu() {
-        mHomeMenuTabs.clear();
-        mHomeMenu = new ink.pengfei.lvguo.ui.widget.GlassMenu(this);
-        homeMenuItem(IconView.PLAY, "推荐", TAB_FEED);
-        homeMenuItem(IconView.HOME, "首页", TAB_HOME);
-        homeMenuItem(IconView.DISCOVER, "发现", TAB_FILTER);
-        homeMenuItem(IconView.RANK, "榜单", TAB_RANK);
-        homeMenuItem(IconView.USER, "我的", TAB_ME);
-        homeMenuItem(IconView.SETTING, "设置", TAB_MINE);
-        homeMenuItem(IconView.SEARCH, "搜索", TAB_SEARCH);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(this, ink.pengfei.lvguo.ui.widget.GlassMenu.WIDTH_DP), -2, Gravity.END | Gravity.CENTER_VERTICAL);
-        lp.rightMargin = Ui.dp(this, 16);
-        mRoot.addView(mHomeMenu, lp);
+    private void buildTopNav() {
+        mTopNavItems.clear(); mTopNavTab.clear();
+        mTopNav = Ui.row(this);
+        mTopNav.setGravity(Gravity.CENTER_VERTICAL);
+        mTopNav.setPadding(Ui.dp(this, 44), Ui.dp(this, 12), Ui.dp(this, 44), 0);
+        mTopNav.setClipChildren(false);
+        mTopNav.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Ui.alpha(Ui.BG, 0xE6), Ui.alpha(Ui.BG, 0x00)}));
+        android.widget.ImageView mark = new android.widget.ImageView(this);
+        mark.setImageResource(R.drawable.logo_mark);
+        mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        mTopNav.addView(mark, Ui.lp(Ui.dp(this, 30), Ui.dp(this, 30)));
+        TextView brand = Ui.text(this, "GuoDuo", 19, Ui.TEXT, true);
+        LinearLayout.LayoutParams bl = Ui.lp(-2, -2); bl.leftMargin = Ui.dp(this, 10); bl.rightMargin = Ui.dp(this, 26);
+        mTopNav.addView(brand, bl);
+        topNavItem("首页", 0, TAB_HOME);
+        topNavItem("推荐", 0, TAB_FEED);
+        topNavItem("发现", 0, TAB_FILTER);
+        topNavItem("榜单", 0, TAB_RANK);
+        topNavItem("我的", 0, TAB_ME);
+        mTopNav.addView(new View(this), Ui.lp(0, 1, 1));
+        topNavItem("搜索", IconView.SEARCH, ACT_SEARCH);
+        topNavItem("设置", IconView.SETTING, ACT_SETTINGS);
+        topNavItem("手机遥控", IconView.PHONE, ACT_PHONE);
+        // 插在详情 / 整页覆盖层下面：打开详情时被盖住，不会压在详情上
+        mRoot.addView(mTopNav, mRoot.indexOfChild(mOverlay), new FrameLayout.LayoutParams(-1, Ui.dp(this, TOP_NAV_DP), Gravity.TOP));
+        paintTopNav();
     }
 
-    private void homeMenuItem(int icon, String title, final int tab) {
-        ink.pengfei.lvguo.ui.widget.GlassMenu.Item item = mHomeMenu.add(icon, title, () -> openFromMenu(tab));
-        mHomeMenuTabs.add(new Object[]{tab, item});
+    private void topNavItem(String text, int icon, final int tab) {
+        final TextView t = Ui.text(this, text, 15, Ui.TEXT_2, false);
+        t.setId(View.generateViewId());
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
+        t.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 26) t.setDefaultFocusHighlightEnabled(false);
+        Ui.padding(t, icon != 0 ? 14 : 16, 0, 16, 0);
+        if (icon != 0) { Ui.icon(t, icon, Ui.TEXT_2, 16); t.setCompoundDrawablePadding(Ui.dp(this, 6)); }
+        t.setOnFocusChangeListener((v, has) -> paintTopNav());
+        t.setOnClickListener(v -> openFromTopNav(tab));
+        LinearLayout.LayoutParams lp = Ui.lp(-2, Ui.dp(this, 36)); lp.rightMargin = Ui.dp(this, 6);
+        mTopNav.addView(t, lp);
+        mTopNavItems.add(t); mTopNavTab.put(t, tab);
     }
 
-    private void showHomeMenu() {
-        if (mHomeMenu == null) return;
-        int select = 0;
-        for (int i = 0; i < mHomeMenuTabs.size(); i++) {
-            int tab = (Integer) mHomeMenuTabs.get(i)[0];
-            boolean on = tab == mCur;
-            ((ink.pengfei.lvguo.ui.widget.GlassMenu.Item) mHomeMenuTabs.get(i)[1]).current(on);
-            if (on) select = i;
+    /** 当前页：亮白粗体 + 淡玻璃底；聚焦：白底黑字（tvOS 语言）。 */
+    private void paintTopNav() {
+        if (mTopNav == null) return;
+        int cur = navIndex(mCur);
+        for (TextView t : mTopNavItems) {
+            Integer tab = mTopNavTab.get(t);
+            boolean on = tab != null && tab == cur || tab != null && tab == ACT_SETTINGS && mCur == TAB_MINE;
+            boolean focus = t.hasFocus();
+            int fg = focus ? Ui.ON_FOCUS : on ? 0xFFFFFFFF : Ui.TEXT_2;
+            t.setBackground(focus ? Ui.pill(this, Ui.FOCUS_FILL) : on ? Ui.pill(this, 0x33FFFFFF) : null);
+            t.setTextColor(fg);
+            Ui.tintIcons(t, fg);
+            t.setTypeface(android.graphics.Typeface.defaultFromStyle(focus || on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
         }
-        mHomeMenu.show(select);
     }
 
-    private void openFromMenu(int tab) {
-        mHomeMenu.hide();
+    private void setTopNavShown(boolean shown) {
+        if (mTopNav == null) return;
+        mTopNav.setVisibility(shown ? View.VISIBLE : View.GONE);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mContent.getLayoutParams();
+        int top = shown ? Ui.dp(this, TOP_NAV_DP) : 0;
+        if (lp.topMargin != top) { lp.topMargin = top; mContent.setLayoutParams(lp); }
+    }
+
+    /** 焦点放到顶部导航的当前页那一项。 */
+    public void focusTopNav() {
+        if (mTopNav == null || mTopNav.getVisibility() != View.VISIBLE) return;
+        int cur = navIndex(mCur);
+        for (TextView t : mTopNavItems) {
+            Integer tab = mTopNavTab.get(t);
+            if (tab != null && (tab == cur || tab == ACT_SETTINGS && mCur == TAB_MINE)) { t.requestFocus(); return; }
+        }
+        mTopNavItems.get(0).requestFocus();
+    }
+
+    private void openFromTopNav(int tab) {
         for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay();
+        if (tab == ACT_PHONE) { ink.pengfei.lvguo.remote.Pairing.show(this); return; }
+        if (tab == ACT_SEARCH) { openSearch(); return; }
+        if (tab == ACT_SETTINGS) { openSettings(); return; }
         if (tab == TAB_FEED) { switchTab(TAB_FEED, false); focusFeed(); return; }
-        if (tab == TAB_SEARCH) { openSearch(); return; }
-        if (tab == TAB_MINE) { openSettings(); return; }
         if (tab != mCur) switchTab(tab, false);
         Page page = mPages[mCur];
         if (page != null) mRoot.post(page::focusFirst);
     }
 
-    /** 播放器玻璃菜单「返回」/ 连按两下返回：回到首页。 */
+    /** 播放器玻璃菜单「返回」/ 播放器里按返回键：回到首页。 */
     @Override protected void playbackGoHome() {
         for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay();
         switchTab(TAB_HOME, false);

@@ -4,17 +4,18 @@
 <meta name="tv-session" content="__TV_SESSION__">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0f0f12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>绿果TV</title>
-<link rel="icon" type="image/png" href="/app-icon-final.png">
-<link rel="apple-touch-icon" href="/app-icon-final.png">
+<title>GuoDuo 果多 · 手机遥控</title>
+<link rel="icon" type="image/png" href="/guoduo-icon.png">
+<link rel="apple-touch-icon" href="/guoduo-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <script>
-/* 首帧前决定主题，避免闪烁。mode: light | dark | system（默认浅色）。 */
-(function(){var m='light';try{m=localStorage.getItem('lvguo.theme')||'light'}catch(e){}
-if(m!=='dark'&&m!=='system')m='light';
+/* 首帧前决定主题，避免闪烁。mode: light | dark | system（默认深色，和电视一致）。 */
+(function(){var m='dark';try{m=localStorage.getItem('guoduo.theme')||'dark'}catch(e){}
+if(m!=='light'&&m!=='system')m='dark';
 var dark=m==='dark'||(m==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
 document.documentElement.setAttribute('data-theme',dark?'dark':'light');})();
 </script>
@@ -27,7 +28,7 @@ document.documentElement.setAttribute('data-theme',dark?'dark':'light');})();
   --fill:rgba(118,118,128,.12);--fill-2:rgba(118,118,128,.08);--fill-3:rgba(118,118,128,.2);
   --sep:rgba(60,60,67,.08);
   --t1:#0e0e11;--t2:#6c6c73;--t3:#a3a3ab;
-  --accent:#1fa44f;--accent-ink:#ffffff;--accent-soft:rgba(31,164,79,.12);--accent-text:#168a41;
+  --accent:#ed3b45;--accent-ink:#ffffff;--accent-soft:rgba(237,59,69,.12);--accent-text:#d92d38;
   --danger:#e5484d;
   --bar:rgba(255,255,255,.8);--bar-solid:rgba(249,249,251,.94);--bar-line:rgba(0,0,0,.06);
   --seg-on:#ffffff;--skeleton:rgba(118,118,128,.12);
@@ -37,11 +38,11 @@ document.documentElement.setAttribute('data-theme',dark?'dark':'light');})();
   color-scheme:light;
 }
 [data-theme=dark]{
-  --bg:#000000;--bg-rgb:0,0,0;--grouped:#000000;--surface:#1c1c1e;--raised:#141416;
+  --bg:#0f0f12;--bg-rgb:15,15,18;--grouped:#0f0f12;--surface:#1c1c1f;--raised:#16161a;
   --fill:rgba(118,118,128,.24);--fill-2:rgba(118,118,128,.16);--fill-3:rgba(118,118,128,.32);
   --sep:rgba(235,235,245,.08);
   --t1:#f5f5f7;--t2:#98989f;--t3:#5e5e65;
-  --accent:#a6e86a;--accent-ink:#0b1f0e;--accent-soft:rgba(166,232,106,.15);--accent-text:#a6e86a;
+  --accent:#ed3b45;--accent-ink:#ffffff;--accent-soft:rgba(237,59,69,.18);--accent-text:#ff5a63;
   --danger:#ff6961;
   --bar:rgba(22,22,24,.78);--bar-solid:rgba(36,36,38,.94);--bar-line:rgba(255,255,255,.06);
   --seg-on:#636366;--skeleton:rgba(118,118,128,.2);
@@ -324,6 +325,38 @@ dialog.alert::backdrop{background:rgba(0,0,0,.32)}
 .empty p{font-size:14px;line-height:21px;color:var(--t2);margin-top:8px;max-width:280px}
 .empty .btn{margin-top:22px}
 
+
+/* ============================================================ 果多：遥控器（和电视遥控器同一套按键） */
+.pad-wrap{max-width:440px;margin:0 auto;padding:4px 28px 0}
+.pad-now{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:var(--fill-2);margin-bottom:18px;cursor:pointer}
+.pad-now img{width:38px;height:50px;border-radius:8px;object-fit:cover;background:var(--skeleton);flex:none}
+.pad-now div{flex:1;min-width:0}
+.pad-now strong{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pad-now small{display:block;font-size:12px;color:var(--t2);margin-top:2px}
+.pad-now .i{color:var(--t3)}
+.dpad{position:relative;width:min(78vw,300px);aspect-ratio:1;margin:0 auto;border-radius:50%;
+  background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.10),rgba(255,255,255,.03) 62%),var(--fill-2);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.10),0 18px 40px rgba(0,0,0,.35);touch-action:none;user-select:none;-webkit-user-select:none}
+.dpad button{position:absolute;display:grid;place-items:center;color:var(--t1)}
+.dpad .dir{width:34%;height:34%;border-radius:50%}
+.dpad .dir .i{width:30px;height:30px;stroke-width:2.2}
+.dpad .dir:active,.dpad .dir.hit{background:rgba(255,255,255,.10)}
+.dpad .up{left:33%;top:2%}.dpad .down{left:33%;bottom:2%}.dpad .left{left:2%;top:33%}.dpad .right{right:2%;top:33%}
+.dpad .up .i{transform:rotate(-90deg)}.dpad .down .i{transform:rotate(90deg)}.dpad .left .i{transform:rotate(180deg)}
+.dpad .ok{left:31%;top:31%;width:38%;height:38%;border-radius:50%;background:var(--accent);color:#fff;font-size:18px;font-weight:700;
+  box-shadow:0 8px 22px rgba(237,59,69,.45),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .12s}
+.dpad .ok:active,.dpad .ok.hit{transform:scale(.94)}
+.dpad .ok.boost{background:#ff8a3d;box-shadow:0 8px 22px rgba(255,138,61,.45)}
+.dpad .ring{position:absolute;inset:29%;border-radius:50%;pointer-events:none;border:3px solid transparent}
+.dpad .ring.charging{border-top-color:#fff;animation:charge 2s linear forwards}
+@keyframes charge{to{transform:rotate(360deg)}}
+.pad-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px}
+.pad-keys button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 0 10px;border-radius:16px;background:var(--fill-2);font-size:12px;color:var(--t2)}
+.pad-keys button .i{width:24px;height:24px;color:var(--t1)}
+.pad-keys button:active{background:var(--fill)}
+.pad-hint{font-size:12px;line-height:18px;color:var(--t3);text-align:center;margin-top:16px}
+.pad-seg{margin:0 auto 16px;max-width:240px}
+
 /* ============================================================ Me & settings */
 .device{display:flex;align-items:center;gap:14px;margin:0 20px;padding:14px 14px 14px 16px;border-radius:18px;background:var(--raised);cursor:pointer;text-align:left}
 [data-theme=dark] .device{background:var(--surface)}
@@ -349,7 +382,7 @@ dialog.alert::backdrop{background:rgba(0,0,0,.32)}
 .cell .cell-icon .i{width:18px;height:18px;stroke-width:2}
 .switch{position:relative;width:51px;height:31px;border-radius:16px;background:var(--fill-3);transition:background .25s;flex:none}
 .switch::after{content:'';position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.08);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
-.switch[aria-checked=true]{background:#34c759}
+.switch[aria-checked=true]{background:var(--accent)}
 .switch[aria-checked=true]::after{transform:translateX(20px)}
 .appearance{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:20px 12px 16px}
 .appearance button{display:flex;flex-direction:column;align-items:center;gap:9px;font-size:14px;text-align:center}
@@ -359,7 +392,7 @@ dialog.alert::backdrop{background:rgba(0,0,0,.32)}
 .appearance .preview.dark{background:#000}
 .appearance .preview .half{position:absolute;inset:0;background:#000;clip-path:inset(0 0 0 50%)}
 .appearance .preview i{position:absolute;left:8px;right:8px;height:9px;border-radius:3px}
-.appearance .preview .a{top:12px;width:22px;right:auto;background:#34a853}
+.appearance .preview .a{top:12px;width:22px;right:auto;background:#ed3b45}
 .appearance .preview .b{top:28px;height:34px}
 .appearance .preview .c{top:68px}
 .appearance .preview .d{top:82px;right:24px}
@@ -941,6 +974,10 @@ body.has-mini .dock::before{display:none}
 <symbol id="i-broom" viewBox="0 0 24 24"><path d="M14.5 3.5 11 10M6 12.5h10l-1 8H7z"/><path d="M9.5 16.5v4M12.5 16.5v4"/></symbol>
 <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.5 20 6.5l-3 3"/><path d="M4 11.5v-1a4 4 0 0 1 4-4h12M7 20.5 4 17.5l3-3"/><path d="M20 12.5v1a4 4 0 0 1-4 4H4"/></symbol>
 <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15"/></symbol>
+<symbol id="i-house2" viewBox="0 0 24 24"><path d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6H9v6H5A1.5 1.5 0 0 1 3.5 19z"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7.5 4.5 12 9 16.5"/><path d="M5 12h9.5a5 5 0 0 1 0 10H12"/></symbol>
+<symbol id="i-pp" viewBox="0 0 24 24"><path d="M4.5 6v12l7-6z" fill="currentColor" stroke="none"/><rect x="14" y="6" width="2.4" height="12" rx="1" fill="currentColor" stroke="none"/><rect x="18.3" y="6" width="2.4" height="12" rx="1" fill="currentColor" stroke="none"/></symbol>
 </defs>
 </svg>
 
@@ -974,7 +1011,7 @@ body.has-mini .dock::before{display:none}
 <script>
 'use strict';
 /* ==========================================================================
-   绿果TV · 手机遥控
+   GuoDuo 果多 · 手机遥控（电视端内置，局域网直连）
    接口契约见 src/ink/pengfei/lvguo/remote/LocalService.java
    ========================================================================== */
 const NS='http://www.w3.org/2000/svg';
@@ -982,7 +1019,7 @@ const BOARD={rec:'ranklist_hot_sc',hot:'ranklist_hot_play_sc',fresh:'ranklist_ne
 const FEEDS=['','cate_36','cate_37','cate_395','cate_739','cate_308','cate_165','cate_760','cate_1024','cate_1040','cate_19','cate_466','cate_43','cate_303','cate_1049'];
 const SPEEDS=[.75,1,1.25,1.5,1.75,2];
 const EMOJI={"[微笑]":1,"[偷笑]":2,"[笑]":3,"[什么]":4,"[害羞]":5,"[爱慕]":6,"[飞吻]":7,"[奸笑]":8,"[尬笑]":9,"[思考]":10,"[撇嘴]":11,"[做鬼脸]":12,"[酷]":13,"[翻白眼]":14,"[惊呆]":15,"[震惊]":16,"[送心]":17,"[委屈]":18,"[快哭了]":19,"[笑哭]":20,"[哭]":21,"[大笑]":22,"[舔屏]":23,"[怒]":24,"[捂脸]":25,"[吐]":26,"[恐惧]":27,"[抓狂]":28,"[敬礼]":29,"[石化]":30,"[OK]":31,"[赞]":32,"[爱心]":33,"[伤心]":34,"[KISS]":35,"[懂了]":36,"[探究]":37,"[重拳出击]":38,"[吃瓜]":39,"[盯]":40,"[你细品]":41,"[赶稿中]":42,"[注意]":43,"[饱了]":44,"[码住]":45,"[学会了]":46,"[顶帖]":47,"[求爆更]":48,"[求关注]":49,"[爽]":50,"[鼓掌]":51,"[没看够]":52,"[送花]":53};
-const NOTICE='本软件仅供个人学习、技术研究与交流使用。请遵守适用的法律法规，尊重著作权及其他合法权益；未经授权，不得复制、传播或以其他方式使用受保护的内容，不得利用本软件从事任何违法、侵权活动。';
+const NOTICE='果多为个人自用的短剧电视客户端，仅供个人学习、技术研究与交流使用。请遵守适用的法律法规，尊重著作权及其他合法权益；未经授权，不得复制、传播或以其他方式使用受保护的内容，不得利用本软件从事任何违法、侵权活动。';
 
 /* ---------------------------------------------------------------- DOM helpers */
 const $=id=>document.getElementById(id);
@@ -1008,12 +1045,12 @@ const metaText=s=>s.heat||epText(s);
 
 /* ---------------------------------------------------------------- Theme */
 const Theme={
-  get mode(){try{const m=localStorage.getItem('lvguo.theme');return m==='dark'||m==='system'?m:'light'}catch(_){return 'light'}},
-  set(mode){try{localStorage.setItem('lvguo.theme',mode)}catch(_){}this.apply()},
+  get mode(){try{const m=localStorage.getItem('guoduo.theme');return m==='light'||m==='system'?m:'dark'}catch(_){return 'dark'}},
+  set(mode){try{localStorage.setItem('guoduo.theme',mode)}catch(_){}this.apply()},
   apply(){
     const m=this.mode,dark=m==='dark'||(m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme',dark?'dark':'light');
-    document.querySelector('meta[name=theme-color]').setAttribute('content',dark?'#000000':'#ffffff');
+    document.querySelector('meta[name=theme-color]').setAttribute('content',dark?'#0f0f12':'#ffffff');
     document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]').setAttribute('content',dark?'black':'default');
   }
 };
@@ -1346,7 +1383,7 @@ function HomePage(){
   }});
   const recSec=h('section',{class:'section'},h('div',{class:'section-head'},h('h2',{text:'为你推荐'})),feed.el);
   const el=h('section',{class:'page home'},
-    navbar({left:[h('div',{class:'brand'},h('img',{src:'/brand-logo-v2.webp',alt:''}),h('b',{},'绿果',h('span',{text:'TV'})))],right:[searchBtn()]}),
+    navbar({left:[h('div',{class:'brand'},h('img',{src:'/guoduo-icon.png',alt:''}),h('b',{},'Guo',h('span',{text:'Duo'})))],right:[searchBtn()]}),
     heroWrap,contSec,hotSec,newSec,recSec);
   function renderHero(items){
     hero.replaceChildren(...items.map(s=>{
@@ -1446,7 +1483,7 @@ function SearchPage(){
   let q='';
   const feed=pagedGrid({fetch:(st,signal)=>api('/api/search?q='+encodeURIComponent(q)+'&page='+(st.offset||1),null,signal),empty:'没有找到相关短剧，换个关键词试试'});
   const el=h('section',{class:'page'},h('header',{class:'navbar'},h('div',{class:'search-bar'},form),h('button',{class:'text-btn',text:'取消',onclick:()=>history.back()})),suggest,recent,hot,results);
-  const KEY='lvguo.recentSearch';
+  const KEY='guoduo.recentSearch';
   const getRecent=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]').filter(x=>typeof x==='string').slice(0,12)}catch(_){return []}};
   function renderRecent(){const r=getRecent();recent.hidden=!!q||!r.length;recent.replaceChildren(h('div',{class:'recent-head'},h('h3',{text:'最近搜索'}),h('button',{text:'清除',onclick:()=>{try{localStorage.removeItem(KEY)}catch(_){}renderRecent()}})),h('div',{class:'chips'},r.map(t=>h('button',{class:'chip',text:t,onclick:()=>{input.value=t;run(t)}}))))}
   function run(v){
@@ -1513,6 +1550,40 @@ function catNames(v){
   if(typeof v==='string'&&v.trim().startsWith('[')){try{v=JSON.parse(v)}catch(_){return []}}
   if(Array.isArray(v))return v.map(x=>typeof x==='string'?x:(x&&(x.name||x.label))||'').map(x=>String(x).trim()).filter(Boolean);
   return String(v||'').split(/[,，|/]/).map(x=>x.trim()).filter(Boolean);
+}
+
+/* 遥控器：方向键 / 确定 / 返回 / 菜单 / 首页 —— 发给电视当前界面，和电视遥控器同一套逻辑。
+   确定键：轻点 = 暂停 / 继续，按住 2 秒 = 2 倍速（再按住 2 秒恢复）——跟电视上一样，由电视自己计时。 */
+async function sendKey(key,phase='tap'){
+  try{const j=await api('/api/remote/key',{key,phase});if(j.opened)toast('已在电视上打开果多');return true}
+  catch(e){if(phase!=='repeat')toast(e.message);return false}
+}
+function vibe(ms=8){try{navigator.vibrate&&navigator.vibrate(ms)}catch(_){}}
+function PadPanel(){
+  const dir=(k,label)=>h('button',{class:'dir '+k,'aria-label':label},icon('chev'));
+  const up=dir('up','上'),down=dir('down','下'),left=dir('left','左'),right=dir('right','右');
+  const ok=h('button',{class:'ok','aria-label':'确定'},'OK'),ring=h('span',{class:'ring'});
+  const pad=h('div',{class:'dpad'},up,down,left,right,ok,ring);
+  /* 方向键：按住连发（快进快退用），松手停 */
+  for(const [b,k] of [[up,'up'],[down,'down'],[left,'left'],[right,'right']]){
+    let t=0,r=0;
+    const stop=()=>{clearTimeout(t);clearInterval(r);b.classList.remove('hit')};
+    b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('hit');vibe();sendKey(k);
+      t=setTimeout(()=>{r=setInterval(()=>sendKey(k),180)},450)});
+    for(const ev of ['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,stop);
+  }
+  /* 确定：按下 / 抬起分别发，电视按住 2 秒判定倍速 */
+  let okDown=false,okAt=0;
+  ok.addEventListener('pointerdown',e=>{e.preventDefault();okDown=true;okAt=Date.now();ok.classList.add('hit');vibe();sendKey('ok','down');
+    ring.classList.remove('charging');void ring.offsetWidth;ring.classList.add('charging')});
+  const okUp=()=>{if(!okDown)return;okDown=false;ok.classList.remove('hit');ring.classList.remove('charging');
+    if(Date.now()-okAt>=2000){vibe(24);ok.classList.toggle('boost');toast(ok.classList.contains('boost')?'2 倍速播放中':'已恢复原速')}
+    sendKey('ok','up')};
+  for(const ev of ['pointerup','pointercancel','pointerleave'])ok.addEventListener(ev,okUp);
+  const key=(ic,label,k)=>h('button',{'aria-label':label,onclick:()=>{vibe();sendKey(k)}},icon(ic),label);
+  const keys=h('div',{class:'pad-keys'},key('undo','返回','back'),key('house2','首页','home'),key('menu','菜单','menu'),key('pp','播放/暂停','playpause'));
+  const hint=h('p',{class:'pad-hint',text:'和电视遥控器一样：左右快进快退，上下换集（推荐里换剧），OK 暂停，按住 OK 2 秒倍速，菜单键呼出右侧菜单'});
+  return {el:h('div',{},pad,keys,hint),reset(){ok.classList.remove('boost')}};
 }
 function RemotePage(){
   const bgImg=h('img'),artImg=h('img'),art=h('div',{class:'now-art'},artImg);
@@ -1591,7 +1662,19 @@ function RemotePage(){
     /* 底部控制区固定在导航上方；剧集资料在上方区域独立滚动 */
     h('div',{class:'now-bottom'},errBox,h('div',{class:'now-actions'},epsB,comB,favAction,speedB,moreB),h('div',{class:'scrub'},range,h('div',{class:'times'},tNow,tLeft)),transport)));
   const empty=h('div',{class:'empty'});
-  const el=h('section',{class:'page remote'},h('div',{class:'remote-bg'},bgImg),h('div',{class:'remote-content'},nowView,empty));
+  /* 果多：上面分「遥控器 / 正在播放」两页，默认遥控器 */
+  const padP=PadPanel();
+  const nowCard=h('div',{class:'pad-now',hidden:true,onclick:()=>{mode='now';paintMode()}},h('img'),h('div',{},h('strong'),h('small')),icon('chev'));
+  const padView=h('div',{class:'pad-wrap'},nowCard,padP.el);
+  const segBox=h('div',{class:'seg pad-seg',role:'tablist'});
+  let mode='pad';
+  function paintMode(){
+    segBox.replaceChildren(...[['pad','遥控器'],['now','正在播放']].map(([k,l])=>h('button',{class:k===mode?'on':'',role:'tab',text:l,onclick:()=>{mode=k;paintMode()}})));
+    padView.hidden=mode!=='pad';paintAll();
+  }
+  const el=h('section',{class:'page remote'},h('div',{class:'remote-bg'},bgImg),h('div',{class:'remote-content'},
+    navbar({left:[h('div',{class:'brand'},h('img',{src:'/guoduo-icon.png',alt:''}),h('b',{},'Guo',h('span',{text:'Duo'})))],right:[]}),
+    segBox,padView,nowView,empty));
   let dragging=false,lastId='',lastFav=null;
   range.addEventListener('input',()=>{dragging=true;tNow.textContent=fmt(Number(range.value)*(S.tv.duration||0)/1000);range.style.setProperty('--p',range.value/10+'%')});
   range.addEventListener('change',()=>{const pos=Math.round(Number(range.value)*(S.tv.duration||0)/1000);dragging=false;seekHold=Date.now()+1500;S.tv.position=pos;S.at=Date.now();command('seek',{position:pos})});
@@ -1611,11 +1694,17 @@ function RemotePage(){
   }
   function paintEmpty(){
     if(!S.checked){empty.replaceChildren();return}
-    if(!S.connected)empty.replaceChildren(h('div',{class:'glyph'},icon('tv-off')),h('h3',{text:'未连接到电视'}),h('p',{text:'请确认手机和电视在同一 Wi‑Fi，并保持电视上的「绿果TV」处于打开状态。'}),h('button',{class:'btn btn-primary',text:'重新连接',onclick:poll}));
+    if(!S.connected)empty.replaceChildren(h('div',{class:'glyph'},icon('tv-off')),h('h3',{text:'未连接到电视'}),h('p',{text:'请确认手机和电视在同一 Wi‑Fi，并保持电视上的「果多」处于打开状态。'}),h('button',{class:'btn btn-primary',text:'重新连接',onclick:poll}));
     else empty.replaceChildren(h('div',{class:'glyph'},icon('tv')),h('h3',{text:'电视空闲中'}),h('p',{text:'挑一部想看的短剧，点「在电视播放」，就能用手机遥控了。'}),h('button',{class:'btn btn-primary',text:'去首页挑剧',onclick:()=>switchTab('home')}));
   }
   function paintAll(){
-    const live=playing();nowView.hidden=!live;empty.hidden=live;
+    const live=playing();
+    /* 遥控器页：任何时候都能用；顶上显示一张正在播放的小卡 */
+    nowCard.hidden=!live;
+    if(live){const [im,box]=[nowCard.querySelector('img'),nowCard.querySelector('div')];if(im.dataset.src!==S.tv.cover)loadImg(im,S.tv.cover,true);
+      box.querySelector('strong').textContent=S.tv.title||'正在播放';box.querySelector('small').textContent='第 '+(S.tv.episode||1)+' 集 · '+stateText()}
+    if(mode==='pad'){nowView.hidden=true;empty.hidden=true;if(!live){bgImg.classList.remove('ready');return}}
+    nowView.hidden=!live||mode!=='now';empty.hidden=live||mode!=='now';
     if(!live){paintEmpty();lastId='';bgImg.classList.remove('ready');return}
     const t=S.tv;
     if(t.id!==lastId){lastId=t.id;lastFav=null;loadImg(artImg,t.cover,true);loadImg(bgImg,t.cover,true);eps.set({id:t.id,title:t.title,cover:t.cover});
@@ -1645,6 +1734,7 @@ function RemotePage(){
   }
   const off=onStatus(()=>{if(!el.hidden)paintAll()});
   const timer=setInterval(()=>{if(!document.hidden&&!el.hidden)progress()},500);
+  paintMode();
   return {el,tab:'remote',title:'遥控',show:paintAll,destroy(){off();clearInterval(timer)}};
 }
 
@@ -1685,7 +1775,7 @@ function MePage(){
       }
     }});
   api('/api/profile').then(p=>{
-    const name=p.name||'红果用户';const av=h('div',{class:'avatar',style:'background:#34a853',text:[...name][0]});
+    const name=p.name||'红果用户';const av=h('div',{class:'avatar',style:'background:#ed3b45',text:[...name][0]});
     if(p.avatar){const im=h('img',{alt:'',referrerpolicy:'no-referrer'});im.onload=()=>im.classList.add('ready');im.onerror=()=>im.remove();im.src=p.avatar;av.append(im)}
     ident.replaceChildren(av,h('div',{},h('h2',{text:name}),h('p',{text:p.signature||'还没有个性签名'})));
     historyStat.textContent=String(p.history??0);favoriteStat.textContent=String(p.favorites??0);
@@ -1801,13 +1891,13 @@ function SettingsPage(){
     if(it.key==='about')acts.push({key:'notice',title:'使用须知'},{key:'diag',title:'播放诊断'});
     const run=async a=>{
       history.back();await new Promise(r=>setTimeout(r,380));
-      if(a.key==='github'){window.open('https://github.com/Amor5207/lvguo-tv','_blank','noopener');return}
+      if(a.key==='github'){toast('果多 · 自用版');return}
       if(a.key==='notice'){ask({title:'使用须知',message:NOTICE,actions:[{label:'好',value:'',style:'strong'}]});return}
       if(a.key==='diag'){diagnostics();return}
       if(a.confirm&&await ask({title:a.title+'？',message:a.confirm,actions:[{label:'取消',value:''},{label:'确定',value:'y',style:'danger strong'}]})!=='y')return;
       await setTv(a.key,true);toast('已完成')};
     if(it.key==='about'){
-      openSheet({title:'关于绿果TV',sub:'版本 '+(it.text||''),body:h('div',{},...acts.map(a=>h('button',{class:'option',onclick:()=>run(a)},h('span',{text:a.title}),icon('chev','chev'))))});return}
+      openSheet({title:'关于果多',sub:'版本 '+(it.text||''),body:h('div',{},...acts.map(a=>h('button',{class:'option',onclick:()=>run(a)},h('span',{text:a.title}),icon('chev','chev'))))});return}
     const danger=a=>/清空|退出|删除/.test(a.title);
     openSheet({title:it.title,body:h('div',{class:'detail-sheet'},
       h('div',{class:'ds-head'},h('b',{text:it.text||''}),it.hint?h('small',{text:it.hint}):null),
@@ -1834,7 +1924,7 @@ async function diagnostics(){
   let data;try{data=await api('/api/playback/diagnostics')}catch(e){toast(e.message);return}
   const text=JSON.stringify(data,null,2);
   const pre=h('pre',{style:'font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;background:var(--fill-2);border-radius:12px;padding:12px;max-height:46dvh;overflow:auto',text});
-  const save=h('button',{class:'btn btn-primary',text:'保存诊断文件',onclick:()=>{const a=h('a',{href:URL.createObjectURL(new Blob([text],{type:'application/json'})),download:'lvguo-diagnostics-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json'});document.body.append(a);a.click();a.remove()}});
+  const save=h('button',{class:'btn btn-primary',text:'保存诊断文件',onclick:()=>{const a=h('a',{href:URL.createObjectURL(new Blob([text],{type:'application/json'})),download:'guoduo-diagnostics-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json'});document.body.append(a);a.click();a.remove()}});
   const copy=h('button',{class:'btn btn-fill',text:'复制',onclick:async()=>{try{await navigator.clipboard.writeText(text);toast('已复制')}catch(_){toast('当前浏览器不支持复制，请用保存')}}});
   openSheet({title:'播放诊断',body:h('div',{},h('p',{style:'font-size:13px;color:var(--t2);margin-bottom:12px',text:'画面黑屏或卡顿时，把这份诊断发给开发者能更快定位问题。'}),pre,h('div',{style:'display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:14px'},save,copy))});
 }
@@ -1871,7 +1961,7 @@ function present(p){
   requestAnimationFrame(()=>{scrollTo(0,p.scroll||0);onScroll()});
   for(const b of document.querySelectorAll('#tabbar [data-tab]'))b.classList.toggle('on',b.dataset.tab===tab);
   moveLens();
-  document.title=(p.title&&p.title!=='首页'?p.title+' · ':'')+'绿果TV';
+  document.title=(p.title&&p.title!=='首页'?p.title+' · ':'')+'GuoDuo 果多';
   requestAnimationFrame(()=>Glass.watch(p.el));
   renderMini();
 }
@@ -1909,7 +1999,7 @@ window.addEventListener('popstate',e=>{
 });
 async function exitPrompt(){
   history.pushState({app:'lv',tab,depth:stack.length-1,route:topPage().route},'');
-  if(await ask({title:'离开手机遥控？',message:'离开后电视会继续播放，重新扫码即可回来。',actions:[{label:'离开',value:'leave'},{label:'留下',value:'',style:'strong'}]})==='leave')history.go(-2);
+  if(await ask({title:'离开果多遥控？',message:'离开后电视会继续播放，重新扫码或打开收藏的链接即可回来。',actions:[{label:'离开',value:'leave'},{label:'留下',value:'',style:'strong'}]})==='leave')history.go(-2);
 }
 for(const b of document.querySelectorAll('#tabbar [data-tab]'))b.onclick=()=>switchTab(b.dataset.tab);
 
@@ -2061,18 +2151,20 @@ function start(){
   stack=[root('home')];present(stack[0]);
   /* 电视搜索页的二维码带 #search：扫码后直接进入搜索 */
   if(location.hash==='#search'){history.replaceState(history.state,'',location.pathname+location.search);setTimeout(()=>navigate({page:'search'}),0)}
+  /* 电视「手机遥控」二维码带 #remote：扫码后直接是遥控器 */
+  else if(location.hash==='#remote'){history.replaceState(history.state,'',location.pathname+location.search);setTimeout(()=>switchTab('remote'),0)}
   poll();setInterval(poll,1000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 }
 function welcome(){
   const box=h('div',{class:'welcome',role:'dialog','aria-modal':'true','aria-labelledby':'wt'},
-    h('img',{src:'/app-icon-final.png',alt:''}),h('h1',{id:'wt',text:'欢迎使用绿果TV'}),h('p',{class:'lead',text:'用手机选剧，电视上播放'}),
+    h('img',{src:'/guoduo-icon.png',alt:''}),h('h1',{id:'wt',text:'欢迎使用 GuoDuo 果多'}),h('p',{class:'lead',text:'手机选剧 · 电视播放 · 一部手机就是遥控器'}),
     h('p',{class:'notice',text:NOTICE+'继续使用即表示你已阅读并同意上述说明。'}),
-    h('div',{class:'acts'},h('button',{class:'btn btn-primary btn-block',text:'同意并继续',onclick:()=>{try{localStorage.setItem('lvguo_usage_consent','1')}catch(_){}box.remove();Gate.enter(start)}}),
+    h('div',{class:'acts'},h('button',{class:'btn btn-primary btn-block',text:'同意并继续',onclick:()=>{try{localStorage.setItem('guoduo_usage_consent','1')}catch(_){}box.remove();Gate.enter(start)}}),
       h('button',{class:'plain',text:'不同意',onclick:e=>{e.target.textContent='需同意后才能使用，你也可以直接关闭页面'}})));
   document.body.append(box);
 }
-let consent=false;try{consent=localStorage.getItem('lvguo_usage_consent')==='1'}catch(_){}
+let consent=false;try{consent=localStorage.getItem('guoduo_usage_consent')==='1'}catch(_){}
 if(consent)Gate.enter(start);else welcome();
 </script>
 </body>

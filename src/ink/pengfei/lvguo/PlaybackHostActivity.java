@@ -348,7 +348,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         Ui.tintIcons(view,fg);
         view.setTypeface(null,focused||selected?Typeface.BOLD:Typeface.NORMAL);
     }
-    /** 呼出右侧液态玻璃菜单 + 顶部剧名条（返回键 / 菜单键），5 秒无操作自动收起。 */
+    /** 呼出右侧液态玻璃菜单 + 顶部剧名条（菜单键），5 秒无操作自动收起。 */
     private void showChrome() {
         if(isEmbeddedPlaybackHost() && !embeddedActive)return;
         if(feedMasked || glassMenu==null)return;
@@ -497,7 +497,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
-    /** 菜单「返回」/ 菜单开着再按返回键：回到首页。 */
+    /** 菜单「返回」/ 播放时按返回键：回到首页。 */
     private void goHome(){
         hideChrome();
         if(isEmbeddedPlaybackHost()){playbackGoHome();return;}
@@ -2206,7 +2206,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     /**
      * 果多遥控器：左右 = 快退 / 快进（只出进度条）；上下 = 推荐里换剧、播放整部剧时换上 / 下集；
-     * 确定 = 暂停 / 继续，按住 2 秒 = 2 倍速（再按住 2 秒取消）；返回 = 呼出右侧玻璃菜单，菜单开着再按返回 = 回首页。
+     * 确定 = 暂停 / 继续，按住 2 秒 = 2 倍速（再按住 2 秒取消）；菜单键 = 呼出 / 收起右侧玻璃菜单；返回 = 先收起浮层，没有浮层就回首页。
      */
     protected final boolean playbackKey(KeyEvent event){
         int key=event.getKeyCode();
@@ -2275,15 +2275,15 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         else if(direction==View.FOCUS_LEFT && isEmbeddedPlaybackHost() && !feedFullscreen)exitEmbeddedToNavigation();
         return true;
     }
-    /** 返回键：先关浮层；菜单没开 → 呼出右侧玻璃菜单；菜单开着（连按两下返回）→ 回首页。 */
+    /** 返回键：先关浮层（弹幕设置 / 选集 / 右侧玻璃菜单），没有浮层就回首页。菜单只由菜单键呼出。 */
     private void handleBack(){
         if(commentsDialog!=null && commentsDialog.isShowing()){ink.pengfei.lvguo.ui.widget.CommentsDialog.back(commentsDialog);return;}
         if(settingsDialog!=null && settingsDialog.isShowing()){settingsDialog.dismiss();return;}
         if(isEpisodeOpen()){if(keypad!=null){closeKeypad();return;}if(!jumpBuffer.isEmpty()){clearJump();return;}closeEpisodes();return;}
         if(errorVisible()){goHome();return;}
-        if(glassMenu!=null && glassMenu.isShowing()){goHome();return;}
+        if(glassMenu!=null && glassMenu.isShowing()){hideChrome();return;}
         if(upNextVisible()){upNextCancelled=true;hideUpNext();discardQueuedEpisode();notice("本集播完后不再自动连播");return;}
-        revealControls();
+        goHome();
     }
     @Override public void onBackPressed(){handleBack();}
     private boolean loadingRequested;
@@ -2835,7 +2835,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private String feedShownKey="";
     private final Runnable hideFeedInfo=()->{if(feedMode && !overlayOpen())hideChrome();};
     private final Runnable feedBlur=()->{if(feedMode && !overlayOpen())hideChrome();};
-    /** 果多：进推荐 / 换剧不自动弹菜单，按返回键才呼出。 */
+    /** 果多：进推荐 / 换剧不自动弹菜单，按菜单键才呼出。 */
     private void showFeedInfo(){}
     protected void onPlaybackFullscreenChanged(boolean fullscreen){}
     protected void focusPlaybackNavigation(){}
@@ -3207,7 +3207,9 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 commitPendingSeek();showSeekBar();break;
             case "episodes":openEpisodes();break;
             case "comments":openComments();break;
-            case "menu":openPlaybackSettings();break;
+            case "menu":if(glassMenu!=null && glassMenu.isShowing())hideChrome();else revealControls();break;
+            case "boost":toggleBoost();break;
+            case "home":goHome();break;
             case "toggle":togglePause();break;
             case "next":nextEpisode();break;
             case "previous":playAt(index-1);break;

@@ -104,6 +104,20 @@ public final class RemoteAuth {
 
     /** 访问是否放行：没设密码 = 放行；设了密码则要有有效授权。 */
     public static boolean allowed(String cookieHeader) { return !hasPassword() || authorized(cookieHeader); }
+    /** 同上，另外认手机 App 绑定后拿到的 `Authorization: Bearer <令牌>`。 */
+    public static boolean allowed(String cookieHeader, String authorization) { return allowed(cookieHeader) || bearerOk(authorization); }
+
+    /** 绑定令牌：和 Cookie 授权同一套签名（改 / 清密码会一起失效）。 */
+    public static String issueBinding() { return issue(); }
+    public static boolean bearerOk(String authorization) {
+        if (authorization == null) return false;
+        String a = authorization.trim();
+        if (!a.regionMatches(true, 0, "Bearer ", 0, 7)) return false;
+        String token = a.substring(7).trim();
+        int dot = token.indexOf('.');
+        if (dot <= 0 || dot == token.length() - 1) return false;
+        return constantEquals(sign(token.substring(0, dot)), token.substring(dot + 1));
+    }
 
     /** 续期用的 Set-Cookie 值（同一个令牌，有效期从现在顺延）。 */
     public static String renewCookie(String cookieHeader) {

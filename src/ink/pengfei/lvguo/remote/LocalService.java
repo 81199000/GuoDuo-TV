@@ -54,12 +54,32 @@ public final class LocalService extends Service {
             }
             if(server==null)throw bindError==null?new IOException("没有可用端口"):bindError;
             android.util.Log.i("TVCompanion","listening on "+PORT);running=true;
+            advertise();
             while(!server.isClosed()){Socket socket=server.accept();try{workers.execute(()->handle(socket));}catch(RejectedExecutionException e){socket.close();}}
         }catch(IOException e){android.util.Log.e("TVCompanion","Local service unavailable",e);}finally{running=false;}},"TVCompanion").start();
     }
     @Override public int onStartCommand(Intent i,int flags,int startId){return START_NOT_STICKY;}
+
+    // ---- 果多：局域网自动发现（手机版 GuoDuo 搜「_guoduo._tcp」就能找到电视，不用扫码）
+    private android.net.nsd.NsdManager nsd;
+    private android.net.nsd.NsdManager.RegistrationListener nsdListener;
+    private void advertise(){
+        try{
+            nsd=(android.net.nsd.NsdManager)getSystemService(NSD_SERVICE);
+            android.net.nsd.NsdServiceInfo info=new android.net.nsd.NsdServiceInfo();
+            info.setServiceName(App.tvName());info.setServiceType("_guoduo._tcp");info.setPort(PORT);
+            if(Build.VERSION.SDK_INT>=21){info.setAttribute("id",App.tvId());info.setAttribute("api","1");info.setAttribute("app","guoduo-tv");}
+            nsdListener=new android.net.nsd.NsdManager.RegistrationListener(){
+                public void onServiceRegistered(android.net.nsd.NsdServiceInfo s){android.util.Log.i("TVCompanion","nsd registered "+s.getServiceName());}
+                public void onRegistrationFailed(android.net.nsd.NsdServiceInfo s,int e){android.util.Log.w("TVCompanion","nsd register failed "+e);}
+                public void onServiceUnregistered(android.net.nsd.NsdServiceInfo s){}
+                public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo s,int e){}
+            };
+            nsd.registerService(info,android.net.nsd.NsdManager.PROTOCOL_DNS_SD,nsdListener);
+        }catch(Throwable e){android.util.Log.w("TVCompanion","nsd unavailable",e);}
+    }
     @Override public IBinder onBind(Intent i){return null;}
-    @Override public void onDestroy(){running=false;try{if(server!=null)server.close();}catch(IOException ignored){}workers.shutdownNow();contentWorkers.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){try{if(nsd!=null&&nsdListener!=null)nsd.unregisterService(nsdListener);}catch(Throwable ignored){}running=false;try{if(server!=null)server.close();}catch(IOException ignored){}workers.shutdownNow();contentWorkers.shutdownNow();super.onDestroy();}
     private static String line(InputStream in)throws IOException {
         ByteArrayOutputStream out=new ByteArrayOutputStream();int b;
         while((b=in.read())!=-1){if(b=='\n')break;if(b!='\r')out.write(b);if(out.size()>8192)throw new IOException("Header too large");}
@@ -76,7 +96,8 @@ public final class LocalService extends Service {
             int total=0;while(true){String header=line(input);total+=header.length();if(total>16384)throw new IOException("Header too large");if(header.isEmpty())break;int split=header.indexOf(':');if(split>0)headers.put(header.substring(0,split).toLowerCase(Locale.US),header.substring(split+1).trim());}
             if(path.matches("/emoji/[0-9]{1,2}\\.webp")){String number=path.substring(7,path.length()-5);int resource=getResources().getIdentifier("comment_emoji_"+number,"drawable",getPackageName());if(resource==0)throw new IOException("Image unavailable");try(InputStream image=getResources().openRawResource(resource)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=image.read(buf))!=-1)out.write(buf,0,n);respond(client,200,"image/webp",out.toByteArray());}return;}
             if("/brand-logo-v2.webp".equals(path)){try(InputStream image=getResources().openRawResource(R.drawable.logo_mark)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=image.read(buf))!=-1)out.write(buf,0,n);respond(client,200,"image/webp",out.toByteArray());}return;}
-            if("/app-icon.png".equals(path)||"/app-icon-final.png".equals(path)){try(InputStream image=getResources().openRawResource(R.drawable.app_icon)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=image.read(buf))!=-1)out.write(buf,0,n);respond(client,200,"image/png",out.toByteArray());}return;}
+            if("/manifest.webmanifest".equals(path)){respond(client,200,"application/manifest+json",("{\"name\":\"GuoDuo 果多遥控\",\"short_name\":\"果多遥控\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0f0f12\",\"theme_color\":\"#0f0f12\",\"icons\":[{\"src\":\"/guoduo-icon.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}]}").getBytes(StandardCharsets.UTF_8));return;}
+            if("/app-icon.png".equals(path)||"/app-icon-final.png".equals(path)||"/guoduo-icon.png".equals(path)){try(InputStream image=getResources().openRawResource(R.drawable.app_icon)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=image.read(buf))!=-1)out.write(buf,0,n);respond(client,200,"image/png",out.toByteArray());}return;}
             if("/".equals(path)){try(InputStream html=getResources().openRawResource(R.raw.companion)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=html.read(buf))!=-1)out.write(buf,0,n);String page=new String(out.toByteArray(),StandardCharsets.UTF_8).replace("__TV_SESSION__",TOKEN);respond(client,200,"text/html; charset=utf-8",page.getBytes(StandardCharsets.UTF_8));}return;}
             String method=first[0];JSONObject body=new JSONObject();
             if("POST".equals(method)){
@@ -85,12 +106,15 @@ public final class LocalService extends Service {
             }
             final JSONObject payload=body;
             // ---- 手机遥控安全：总开关 → 访问密码 → 强制休息，三道检查对所有接口统一生效
-            String cookie=headers.get("cookie");
+            String cookie=headers.get("cookie"),authorization=headers.get("authorization");
             if("/api/remote/state".equals(path)){json(socket,200,remoteState(cookie));return;}
+            // 手机版 GuoDuo 绑定：先问电视信息（公开、不含隐私），再用遥控密码换一个长期令牌，以后请求带 Authorization: Bearer
+            if("/api/pair/info".equals(path)){json(socket,200,pairInfo(authorization,cookie));return;}
+            if("/api/pair/bind".equals(path)&&"POST".equals(method)){pairBind(socket,payload);return;}
             if("/api/remote/login".equals(path)&&"POST".equals(method)){remoteLogin(socket,payload);return;}
             if(path.startsWith("/api/")){
                 if(!RemoteAuth.remoteOn()){json(socket,403,new JSONObject().put("error","手机遥控已在电视上关闭").put("remoteOff",true));return;}
-                if(!RemoteAuth.allowed(cookie)){json(socket,401,new JSONObject().put("error","请先输入电视上设置的遥控密码").put("needPassword",true));return;}
+                if(!RemoteAuth.allowed(cookie,authorization)){json(socket,401,new JSONObject().put("error","请先输入电视上设置的遥控密码").put("needPassword",true));return;}
                 if(ink.pengfei.lvguo.care.RestMode.isResting()&&!"/api/status".equals(path)){
                     json(socket,423,new JSONObject().put("error","休息时段内暂不可用").put("rest",true));return;}
             }
@@ -227,12 +251,71 @@ public final class LocalService extends Service {
                 play.putExtra(PlayerActivity.EXTRA_VID,selected.vid).putExtra(PlayerActivity.EXTRA_EPISODE_NO,selected.index);
                 play.putExtra("position_ms",position);
                 play.putExtra(PlayerActivity.EXTRA_COVER,body.optString("cover"));new Handler(Looper.getMainLooper()).post(()->{Pairing.dismiss();startActivity(play);});result.put("ok",true);
+            }else if("/api/remote/key".equals(path) && "POST".equals(method)){
+                result=remoteKey(body.optString("key"),body.optString("phase","tap"));
             }else if("/api/control".equals(path) && "POST".equals(method)){
-                String action=body.optString("action");if(!Arrays.asList("toggle","play","pause","seek","next","previous","forward","rewind","back","episodes","comments","menu","speed","quality","speedLock","autoplay").contains(action))throw new IOException("未知操作");result=PlaybackControl.command(action,body);
+                String action=body.optString("action");if(!Arrays.asList("toggle","play","pause","seek","next","previous","forward","rewind","back","episodes","comments","menu","boost","home","speed","quality","speedLock","autoplay").contains(action))throw new IOException("未知操作");result=PlaybackControl.command(action,body);
             }else{json(client,404,new JSONObject().put("error","页面不存在"));return;}
             json(client,200,result);
         }catch(Exception error){try{json(client,500,new JSONObject().put("error",error.getMessage()==null?"请求失败，请重试":error.getMessage()));}catch(Exception ignored){}}
         finally{SET_COOKIE.remove();try{client.close();}catch(IOException ignored){}}
+    }
+
+    // ---- 果多：手机当遥控器 —— 按键投递给当前前台界面，效果和电视遥控器完全一样
+    private static final Map<String,Integer> KEYS=new HashMap<>();
+    static{
+        KEYS.put("up",android.view.KeyEvent.KEYCODE_DPAD_UP);KEYS.put("down",android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+        KEYS.put("left",android.view.KeyEvent.KEYCODE_DPAD_LEFT);KEYS.put("right",android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+        KEYS.put("ok",android.view.KeyEvent.KEYCODE_DPAD_CENTER);KEYS.put("back",android.view.KeyEvent.KEYCODE_BACK);
+        KEYS.put("menu",android.view.KeyEvent.KEYCODE_MENU);KEYS.put("playpause",android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+    }
+    private static final Map<Integer,Long> keyDown=new HashMap<>();
+    private JSONObject remoteKey(String key,String phase)throws Exception{
+        if("home".equals(key)){
+            Intent home=new Intent(this,ink.pengfei.lvguo.ui.RootActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open_tab",ink.pengfei.lvguo.ui.RootActivity.TAB_HOME);
+            new Handler(Looper.getMainLooper()).post(()->{Pairing.dismiss();startActivity(home);});
+            return new JSONObject().put("ok",true);
+        }
+        final Integer code=KEYS.get(key);if(code==null)throw new IOException("未知按键");
+        final String ph=phase==null?"tap":phase;
+        FutureTask<Boolean> task=new FutureTask<>(()->{
+            android.app.Activity top=App.topActivity();
+            if(top==null||top.isFinishing())return false;
+            long now=SystemClock.uptimeMillis();
+            if("down".equals(ph)){keyDown.put(code,now);top.dispatchKeyEvent(new android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_DOWN,code,0));}
+            else if("up".equals(ph)){Long d=keyDown.remove(code);top.dispatchKeyEvent(new android.view.KeyEvent(d==null?now:d,now,android.view.KeyEvent.ACTION_UP,code,0));}
+            else if("repeat".equals(ph)){Long d=keyDown.get(code);top.dispatchKeyEvent(new android.view.KeyEvent(d==null?now:d,now,android.view.KeyEvent.ACTION_DOWN,code,1));}
+            else{top.dispatchKeyEvent(new android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_DOWN,code,0));top.dispatchKeyEvent(new android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_UP,code,0));}
+            return true;
+        });
+        new Handler(Looper.getMainLooper()).post(task);
+        boolean delivered=task.get(3,TimeUnit.SECONDS);
+        if(!delivered){
+            // 果多不在前台：先把它叫到前台（这一下不算按键）
+            Intent open=new Intent(this,ink.pengfei.lvguo.ui.RootActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            new Handler(Looper.getMainLooper()).post(()->startActivity(open));
+            return new JSONObject().put("ok",true).put("opened",true);
+        }
+        return new JSONObject().put("ok",true);
+    }
+
+    /** 电视基本信息：手机版 GuoDuo 发现 / 绑定时用（不含账号、记录等隐私）。 */
+    private static JSONObject pairInfo(String authorization,String cookie)throws Exception{
+        String version="";try{version=App.ctx().getPackageManager().getPackageInfo(App.ctx().getPackageName(),0).versionName;}catch(Exception ignored){}
+        return new JSONObject().put("app","guoduo-tv").put("api",1).put("id",App.tvId()).put("name",App.tvName()).put("model",Build.MODEL)
+            .put("version",version).put("port",PORT).put("remoteOn",RemoteAuth.remoteOn()).put("needPassword",RemoteAuth.hasPassword())
+            .put("bound",RemoteAuth.bearerOk(authorization)||(RemoteAuth.hasPassword()&&RemoteAuth.authorized(cookie)));
+    }
+    /** 绑定：有遥控密码要先验密码；成功后发一个长期令牌（改 / 清密码时作废）。 */
+    private static void pairBind(Socket socket,JSONObject body)throws IOException,JSONException{
+        if(!RemoteAuth.remoteOn()){json(socket,403,new JSONObject().put("error","手机遥控已在电视上关闭").put("remoteOff",true));return;}
+        if(RemoteAuth.hasPassword()){
+            RemoteAuth.Login login=RemoteAuth.login(body.optString("password"));
+            if(!login.ok){json(socket,login.locked?429:403,new JSONObject().put("error",login.locked?"密码错误次数过多，请 "+login.waitS+" 秒后再试":"遥控密码不正确").put("needPassword",true));return;}
+        }
+        String device=body.optString("device","手机");if(device.length()>40)device=device.substring(0,40);
+        android.util.Log.i("TVCompanion","bound phone: "+device);
+        json(socket,200,new JSONObject().put("ok",true).put("token",RemoteAuth.issueBinding()).put("id",App.tvId()).put("name",App.tvName()));
     }
 
     /** 手机页面打开时先问：遥控开没开、要不要密码、这台手机授权了没有、电视是不是在休息。 */

@@ -63,6 +63,33 @@ public final class App extends Application {
         ink.pengfei.lvguo.net.TVPlaybackModule.init(this);
         ink.pengfei.lvguo.net.DeviceIdentity.init();
         ink.pengfei.lvguo.net.LibrarySync.init();
+        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(android.app.Activity a) { sTop = new java.lang.ref.WeakReference<>(a); }
+            @Override public void onActivityPaused(android.app.Activity a) { if (sTop.get() == a) sTop.clear(); }
+            @Override public void onActivityCreated(android.app.Activity a, android.os.Bundle b) {}
+            @Override public void onActivityStarted(android.app.Activity a) {}
+            @Override public void onActivityStopped(android.app.Activity a) {}
+            @Override public void onActivitySaveInstanceState(android.app.Activity a, android.os.Bundle b) {}
+            @Override public void onActivityDestroyed(android.app.Activity a) {}
+        });
+    }
+
+    // ---- 果多：当前在前台的界面（手机遥控的方向键直接投递给它，和电视遥控器一模一样）
+    private static java.lang.ref.WeakReference<android.app.Activity> sTop = new java.lang.ref.WeakReference<>(null);
+    public static android.app.Activity topActivity() { return sTop.get(); }
+    /** 这台电视的固定编号（手机 App 绑定用），首次生成后不变。 */
+    public static String tvId() {
+        String id = prefs().getString("tv_id", null);
+        if (id == null) {
+            byte[] b = new byte[8]; new java.security.SecureRandom().nextBytes(b);
+            StringBuilder s = new StringBuilder(); for (byte x : b) s.append(String.format(java.util.Locale.US, "%02x", x & 255));
+            id = s.toString(); prefs().edit().putString("tv_id", id).apply();
+        }
+        return id;
+    }
+    public static String tvName() {
+        String n = prefs().getString("tv_name", null);
+        return n != null && !n.isEmpty() ? n : "果多 · " + android.os.Build.MODEL;
     }
 
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);ink.pengfei.lvguo.img.ImageLoader.trimMemory(level);}
