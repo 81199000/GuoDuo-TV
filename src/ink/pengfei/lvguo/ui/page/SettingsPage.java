@@ -180,6 +180,9 @@ public class SettingsPage extends Page {
         play.items.add(new Item("speedlock", "保持倍速", () -> App.prefs().getBoolean("speed_lock", false) ? "开启" : "关闭", row ->
                 choiceOnOff(row, "保持倍速", "换集后沿用倍速", App.prefs().getBoolean("speed_lock", false),
                         on -> App.prefs().edit().putBoolean("speed_lock", on).apply())));
+        play.items.add(new Item("home_preview", "首页预告", () -> App.prefs().getBoolean("home_preview", true) ? "开启" : "关闭", row ->
+                choiceOnOff(row, "首页预告", "焦点停在一部剧上，大海报直接静音播放第 1 集", App.prefs().getBoolean("home_preview", true),
+                        on -> App.prefs().edit().putBoolean("home_preview", on).apply())));
         sections.add(play);
 
         Section danmaku = new Section("danmaku", "弹幕", IconView.DANMAKU, null);

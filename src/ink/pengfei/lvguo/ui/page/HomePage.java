@@ -46,7 +46,9 @@ public class HomePage extends Page {
             {"human", "真人剧"}, {"comic_series_rank", "漫剧"}, {"ai_playlet", "AI剧"}, {"series_album", "系列剧"}};
     private static final int PILL_ZONES = 2;
     private static final int ROW_MAX = 20;
-    private static final int HEADER_DP = 42, BILLBOARD_DP = 150;
+    /** 大海报高度（首页内容区顶部）。分区药丸那一行去掉了（老板 2026-11-26：只留顶部导航一行）。 */
+    private static final int HERO_DP = 236;
+    private ink.pengfei.lvguo.ui.widget.HeroBanner hero;
 
     /** 一行：分区 | 榜 | 标题 | 是否 Top 10。 */
     private static final class RowSpec {
@@ -95,28 +97,9 @@ public class HomePage extends Page {
         FrameLayout root = new FrameLayout(ctx);
         root.setClipChildren(true);
 
-        // 看板（跟着焦点换）
-        info = Ui.column(ctx);
-        info.setPadding(dp(48), dp(HEADER_DP + 10), 0, 0);
-        eyebrow = Ui.text(ctx, "", 12, Ui.ACCENT_TEXT, true);
-        eyebrow.setLetterSpacing(.06f);
-        info.addView(eyebrow, Ui.lp(-2, -2));
-        title = Ui.text(ctx, "", 26, Ui.TEXT, true);
-        title.setSingleLine(true);
-        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams tl = Ui.lp(-1, -2); tl.topMargin = dp(8);
-        info.addView(title, tl);
-        meta = Ui.text(ctx, "", 13, Ui.TEXT_2, false);
-        meta.setSingleLine(true);
-        LinearLayout.LayoutParams ml = Ui.lp(-1, -2); ml.topMargin = dp(8);
-        info.addView(meta, ml);
-        intro = Ui.ellipsis(ctx, "", 13, Ui.TEXT_2, 2);
-        intro.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams il = Ui.lp(-1, -2); il.topMargin = dp(8);
-        info.addView(intro, il);
-        root.addView(info, new FrameLayout.LayoutParams(dp(520), dp(HEADER_DP + BILLBOARD_DP)));
-
-        root.addView(buildHeader(), new FrameLayout.LayoutParams(-1, dp(HEADER_DP), Gravity.TOP));
+        // 大海报（照 GuoDuo iOS 新版）：模糊铺底 + 剧名简介 + 右侧完整竖海报；焦点停稳 1.2 秒在海报位置直接播预告
+        hero = new ink.pengfei.lvguo.ui.widget.HeroBanner(ctx, dp(HERO_DP));
+        root.addView(hero, new FrameLayout.LayoutParams(-1, dp(HERO_DP), Gravity.TOP));
 
         // 下面各行（焦点换行时由 snapRow 对齐，不让系统自己乱滚）
         scroll = new ScrollView(ctx) {
@@ -133,21 +116,10 @@ public class HomePage extends Page {
         column.setPadding(0, dp(6), 0, dp(260));   // 底部留白：最后一行也能滚到顶上对齐
         scroll.addView(column, new ScrollView.LayoutParams(-1, -2));
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-1, -1);
-        sl.topMargin = dp(HEADER_DP + BILLBOARD_DP);
+        sl.topMargin = dp(HERO_DP);
         root.addView(scroll, sl);
         scroll.getViewTreeObserver().addOnScrollChangedListener(this::loadVisibleRows);
 
-        // 「类别」下拉：液态玻璃
-        categoryMenu = new GlassMenu(ctx);
-        categoryMenu.setAutoHide(false);
-        categoryMenu.add(IconView.FILTER, "按题材找剧", () -> { categoryMenu.hide(); host.focusNav(RootActivity.TAB_FILTER); });
-        for (int i = PILL_ZONES; i < ZONES.length; i++) {
-            final String[] z = ZONES[i];
-            categoryMenu.add(i == PILL_ZONES ? IconView.STAR : IconView.EPISODES, z[1], () -> { categoryMenu.hide(); selectZone(z[0]); });
-        }
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(dp(GlassMenu.WIDTH_DP), -2, Gravity.TOP | Gravity.START);
-        cl.topMargin = dp(HEADER_DP - 2);
-        root.addView(categoryMenu, cl);
         return root;
     }
 
@@ -363,7 +335,7 @@ public class HomePage extends Page {
             NfCard card = new NfCard(ctx, s, spec.top10 ? n : 0);
             String kicker = spec.top10 ? spec.title.replace(" Top 10", "") + " · 第 " + n + " 名" : spec.title;
             bindCard(card, s, kicker);
-            card.setOnClickListener(v -> host.openDetail(s));
+            card.setOnClickListener(v -> { hero.stopPreview(); host.openDetail(s); });
             row.add(card);
         }
         if (row.size() > 0) row.item(0).setNextFocusLeftId(row.item(0).getId());
@@ -414,7 +386,7 @@ public class HomePage extends Page {
             int total = s.episodeCount > 0 ? s.episodeCount : item.episodeCount;
             if (total > 0 && item.lastEpisode > 0) card.setProgress(Math.min(1f, item.lastEpisode / (float) total));
             bindCard(card, s, item.lastEpisode > 0 ? "继续观看 · 第 " + item.lastEpisode + " 集" : "继续观看");
-            card.setOnClickListener(v -> resume(item, s));
+            card.setOnClickListener(v -> { hero.stopPreview(); resume(item, s); });
             continueRow.add(card);
         }
         if (continueRow.size() > 0) continueRow.item(0).setNextFocusLeftId(continueRow.item(0).getId());
@@ -430,7 +402,7 @@ public class HomePage extends Page {
             s.firstVid = it.vid;
             NfCard card = new NfCard(ctx, s, 0);
             bindCard(card, s, "我的追剧");
-            card.setOnClickListener(v -> host.openDetail(s));
+            card.setOnClickListener(v -> { hero.stopPreview(); host.openDetail(s); });
             favRow.add(card);
         }
         if (favRow.size() > 0) favRow.item(0).setNextFocusLeftId(favRow.item(0).getId());
@@ -472,24 +444,11 @@ public class HomePage extends Page {
     private void showInfo(Series s, String kicker) {
         if (s == null) return;
         String id = s.seriesId == null ? "" : s.seriesId;
-        eyebrow.setText(kicker == null ? "" : kicker);
-        if (id.equals(shownId)) return;
+        hero.show(s, kicker);
+        if (!id.equals(shownId)) host.setCoverBackground(s.cover);
         shownId = id;
-        title.setText(s.title == null ? "" : s.title);
-        List<String> parts = new ArrayList<>();
-        if (s.episodeCount > 0) parts.add("全 " + s.episodeCount + " 集");
-        String heat = s.playText();
-        if (!heat.isEmpty()) parts.add(heat);
-        parts.addAll(tags(s.category, 3));
-        meta.setText(android.text.TextUtils.join("  ·  ", parts));
-        String text = s.intro == null ? "" : s.intro.trim();
-        intro.setText(text);
-        intro.setVisibility(text.isEmpty() ? View.INVISIBLE : View.VISIBLE);
-        info.setAlpha(.35f);
-        info.animate().cancel();
-        info.animate().alpha(1f).setDuration(200).start();
-        host.setCoverBackground(s.cover);
         // 列表接口没带简介 / 集数 / 热度的：单独拉一次详情补上（每部只补一次）
+        String text = s.intro == null ? "" : s.intro.trim();
         if ((text.isEmpty() || s.episodeCount <= 0 || s.playCount <= 0) && !id.isEmpty() && detailFilled.add(id)) {
             final String k = kicker;
             App.io().execute(() -> {
@@ -498,7 +457,8 @@ public class HomePage extends Page {
                     if (s.intro == null || s.intro.trim().isEmpty()) s.intro = d.intro;
                     if (s.episodeCount <= 0) s.episodeCount = d.episodes.size();
                     if (s.playCount <= 0) s.playCount = d.playCount;
-                    host.runOnUiThread(() -> { if (id.equals(shownId)) { shownId = ""; showInfo(s, k); } });
+                    if ((s.firstVid == null || s.firstVid.isEmpty()) && !d.episodes.isEmpty()) s.firstVid = d.episodes.get(0).vid;
+                    host.runOnUiThread(() -> { if (id.equals(shownId)) hero.show(s, k); });
                 } catch (Exception ignored) { }
             });
         }
@@ -527,7 +487,10 @@ public class HomePage extends Page {
     private final Store.Listener libraryListener = () -> { if (root != null && root.isShown()) renderLibrary(); };
     private boolean listening, autoFocus = true;
 
+    @Override public void onHide() { if (hero != null) hero.setActive(false); }
+
     @Override public void onShow() {
+        if (hero != null) { hero.setActive(true); hero.replay(); }
         if (!listening) { listening = true; Store.listen(libraryListener); }
         if (!started) { started = true; rebuildRows(); return; }
         renderLibrary();
@@ -575,7 +538,7 @@ public class HomePage extends Page {
         int at = secs.indexOf(sec);
         if (at < 0) return false;
         int to = at + (k == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1);
-        if (to < 0) { focusHeaderChip(); return true; }
+        if (to < 0) { scroll.smoothScrollTo(0, 0); host.focusTopNav(); return true; }
         if (to >= secs.size()) return true;   // 最后一行再往下：停住
         focusRow(secs.get(to), f);
         return true;
@@ -630,7 +593,7 @@ public class HomePage extends Page {
             scroll.smoothScrollTo(0, 0);
             return;
         }
-        if (!chips.isEmpty()) chips.get(0).requestFocus();
+        host.focusTopNav();
     }
 
     @Override public void bindNav(int id) { }
