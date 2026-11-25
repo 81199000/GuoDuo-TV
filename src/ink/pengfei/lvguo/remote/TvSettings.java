@@ -106,6 +106,7 @@ public final class TvSettings {
                         choice("quality", "默认画质", QUALITY, qualityIndex(), null),
                         toggle("autoplay", "自动连播", App.prefs().getBoolean("autoplay_next", true), null),
                         toggle("speedlock", "保持倍速", App.prefs().getBoolean("speed_lock", false), null),
+                        choice("ambient", "环境光", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), "竖屏剧两侧用画面颜色铺一层柔光"),
                         toggle("home_preview", "首页预告", App.prefs().getBoolean("home_preview", true), "焦点停在一部剧上，大海报直接静音播放")))
                 .put(group("弹幕", null,
                         toggle("dm_on", "弹幕显示", DanmakuView.enabled(), null),
@@ -195,6 +196,10 @@ public final class TvSettings {
             }
             case "resume": e.putInt("resume_on_launch", clamp(i, 3)).apply(); break;
             case "quality": e.putString("quality", QUALITY_IDS[clamp(i, QUALITY_IDS.length)]).apply(); break;
+            case "ambient": e.putInt(ink.pengfei.lvguo.ui.widget.AmbientLight.KEY, clamp(i, ink.pengfei.lvguo.ui.widget.AmbientLight.LEVELS.length)).apply();
+                onTv(r -> r.applyAmbient());
+                { android.app.Activity top = App.topActivity(); if (top instanceof ink.pengfei.lvguo.PlaybackHostActivity && top != ink.pengfei.lvguo.ui.RootActivity.current()) top.runOnUiThread(((ink.pengfei.lvguo.PlaybackHostActivity) top)::applyAmbient); }
+                break;
             case "autoplay": if (!live("autoplay", on)) e.putBoolean("autoplay_next", on).apply(); break;
             case "home_preview": e.putBoolean("home_preview", on).apply(); break;
             case "speedlock": if (!live("speedLock", on)) e.putBoolean("speed_lock", on).apply(); break;

@@ -1865,7 +1865,7 @@ function SettingsPage(){
   const group=(title,body,foot)=>h('div',{class:'group'},title?h('div',{class:'group-title',text:title}):null,h('div',{class:'group-body'},body),foot?h('div',{class:'group-foot',text:foot}):null);
   /* 果多配色：播放 / 弹幕用果红，提醒休息用暖橙，这台电视用石墨，数据 / 关于用灰 */
   const R='#ed3b45',O='#f2994a',G='#3a3a40',N='#636366';
-  const ICON={quality:['hd',R],autoplay:['loop',R],home_preview:['play',R],speedlock:['lock',R],decoder:['pulse',R],
+  const ICON={quality:['hd',R],autoplay:['loop',R],home_preview:['play',R],ambient:['sun',R],speedlock:['lock',R],decoder:['pulse',R],
     dm_on:['bubble',R],dm_speed:['speed',R],dm_size:['doc',R],dm_alpha:['sparkle',R],
     care_remind:['pulse',O],care_clock:['clock',O],rest_on:['moon',O],rest_range:['clock',O],rest_warn:['bell',O],
     tv_name:['tv',G],tv_addr:['remote',G],remote_pwd:['lock',G],phone_app:['phone',G],

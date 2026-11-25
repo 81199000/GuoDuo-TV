@@ -62,10 +62,12 @@ public class HomePage extends Page {
             new RowSpec("all", "ranklist_new_rank_sc", "新剧上线", false),
             new RowSpec("all", "ranklist_must_watch", "口碑必看", false),
             new RowSpec("comic_series_rank", "comic_series_hot_rank", "漫剧推荐", false),
+            new RowSpec("xifan", "", "西饭 · 都市热播", false),
             new RowSpec("all", "ranklist_hot_search_sc", "大家都在搜", false),
             new RowSpec("human", "human_hot_play", "真人剧热播", false),
             new RowSpec("all", "ranklist_chase_update", "正在追更", false),
             new RowSpec("series_album", "series_album_new_rank", "系列剧新季", false),
+            new RowSpec("hema", "", "河马 · 免费短剧", false),
             new RowSpec("ai_playlet", "ai_playlet_hot_sc", "AI剧推荐", false),
             new RowSpec("all", "ranklist_followed", "收藏最多", false),
             new RowSpec("all", "ranklist_prestige", "臻果精选", false),
@@ -316,7 +318,11 @@ public class HomePage extends Page {
         final int token = generation;
         App.io().execute(() -> {
             List<Series> items = new ArrayList<>();
-            try { items.addAll(Browse.rankIn(spec.zone, spec.board, 0, UUID.randomUUID().toString()).items); }
+            try {
+                if (ink.pengfei.lvguo.net.OtherSources.XIFAN.equals(spec.zone) || ink.pengfei.lvguo.net.OtherSources.HEMA.equals(spec.zone))
+                    items.addAll(ink.pengfei.lvguo.net.OtherSources.browse(spec.zone, spec.board, 1).items);
+                else items.addAll(Browse.rankIn(spec.zone, spec.board, 0, UUID.randomUUID().toString()).items);
+            }
             catch (Exception ignored) { }
             if (!items.isEmpty()) synchronized (CACHE) { CACHE.put(spec.key(), items); }
             final List<Series> got = items;
@@ -338,12 +344,36 @@ public class HomePage extends Page {
             card.setOnClickListener(v -> { hero.stopPreview(); host.openDetail(s); });
             row.add(card);
         }
+        // 行尾「更多」：进这个分类的全部（网格，滚到底自动续页）
+        if (!items.isEmpty()) row.add(moreCard(spec.title.replace(" Top 10", ""), rowSource(spec, items)));
         if (row.size() > 0) row.item(0).setNextFocusLeftId(row.item(0).getId());
         sec.animate().cancel();
         sec.animate().alpha(1f).setDuration(220).start();
         if (!billboardFromUser && shownId.isEmpty()) showInfo(items.get(0), spec.title);
         if (hadFocus && !row.focusRemembered()) row.focusFirst();
         maybeAutoFocus();
+    }
+
+    private View moreCard(String title, ListPage page) {
+        ink.pengfei.lvguo.ui.widget.MoreCard m = new ink.pengfei.lvguo.ui.widget.MoreCard(ctx, title);
+        m.setOnClickListener(v -> { hero.stopPreview(); host.openList(page); });
+        return m;
+    }
+
+    /** 某一行的完整列表：先放已拿到的这批，再按榜单接口一页页往下翻。 */
+    private ListPage rowSource(RowSpec spec, List<Series> first) {
+        final String title = spec.title.replace(" Top 10", "");
+        final String[] session = {UUID.randomUUID().toString()};
+        if (ink.pengfei.lvguo.net.OtherSources.XIFAN.equals(spec.zone) || ink.pengfei.lvguo.net.OtherSources.HEMA.equals(spec.zone))
+            return new ListPage(title, cursor -> {
+                ink.pengfei.lvguo.net.OtherSources.Page pg = ink.pengfei.lvguo.net.OtherSources.browse(spec.zone, spec.board, Math.max(1, cursor));
+                return new ListPage.Chunk(pg.items, pg.next, pg.more);
+            }, null);
+        return new ListPage(title, cursor -> {
+            Browse.Result r = Browse.rankIn(spec.zone, spec.board, cursor, session[0]);
+            if (r.session != null && !r.session.isEmpty()) session[0] = r.session;
+            return new ListPage.Chunk(r.items, r.next, r.more);
+        }, null);
     }
 
     private void bindCard(NfCard card, Series s, String kicker) {
@@ -404,6 +434,11 @@ public class HomePage extends Page {
             bindCard(card, s, "我的追剧");
             card.setOnClickListener(v -> { hero.stopPreview(); host.openDetail(s); });
             favRow.add(card);
+        }
+        if (favRow.size() > 0) {
+            final List<Series> all = new ArrayList<>();
+            for (Store.Item it : Store.favorites()) all.add(fromItem(it, catalog));
+            favRow.add(moreCard("我的追剧", ListPage.of("我的追剧", all, null)));
         }
         if (favRow.size() > 0) favRow.item(0).setNextFocusLeftId(favRow.item(0).getId());
         favSection.setVisibility(favRow.size() > 0 ? View.VISIBLE : View.GONE);

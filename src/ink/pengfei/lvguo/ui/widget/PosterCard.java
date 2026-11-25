@@ -150,6 +150,8 @@ public class PosterCard extends LinearLayout implements HScrollRow.Visible {
         } else if (s.episodeCount > 0) {
             badge = s.episodeCount + " 集";
         }
+        if (ink.pengfei.lvguo.net.OtherSources.is(s.seriesId))   // 片源标：西饭 / 河马
+            badge = ink.pengfei.lvguo.net.OtherSources.label(ink.pengfei.lvguo.net.OtherSources.sourceOf(s.seriesId)) + (badge == null ? "" : " · " + badge);
         if (badge != null) {
             mBadge.setText(badge);
             mBadge.setVisibility(VISIBLE);

@@ -212,6 +212,8 @@ public final class Repo {
         String ck = "detail:" + seriesId;
         Detail cached = cacheGet(ck);
         if (cached != null) return cached;
+        // 西饭 / 河马：走各自公开接口（不落盘，免费集范围会变）
+        if (OtherSources.is(seriesId)) { Detail o = OtherSources.detail(seriesId); cachePut(ck, o, 5 * 60 * 1000L); return o; }
 
         Detail disk = loadDetail(seriesId);
         if (disk != null) {
@@ -719,6 +721,7 @@ public final class Repo {
         String ck = "play:" + vid + ":" + deviceLevel;
         List<Gear> cached = cacheGet(ck);
         if (cached != null) return cached;
+        if (OtherSources.is(vid)) { List<Gear> o = OtherSources.play(vid); cachePut(ck, o, 4 * 60 * 1000L); return o; }
 
         // The verified local module signs and normalizes playback; the server model service is the fallback.
         PlaybackConfig playbackConfig = PlaybackConfig.get();

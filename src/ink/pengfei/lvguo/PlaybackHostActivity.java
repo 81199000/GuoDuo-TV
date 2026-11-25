@@ -172,6 +172,9 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         surface=new SurfaceView(this);
         surface.getHolder().addCallback(this);
         surface.setOnClickListener(v->{ if(feedMode){showFeedInfo();return;} if(chromeVisible) hideChrome(); else revealControls(); });
+        // 竖屏剧左右黑边的环境光（取视频画面颜色铺满背后），在视频下面
+        ambient=new ink.pengfei.lvguo.ui.widget.AmbientLight(this);ambient.attach(surface);
+        root.addView(ambient,new FrameLayout.LayoutParams(-1,-1));
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         danmaku=new ink.pengfei.lvguo.ui.widget.DanmakuView(this);
         root.addView(danmaku,new FrameLayout.LayoutParams(-1,-1));
@@ -1316,12 +1319,18 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         };
         ui.postDelayed(startMonitor,350);
     }
+    private ink.pengfei.lvguo.ui.widget.AmbientLight ambient;
+    private boolean letterboxed;
+    /** 设置页改了环境光档位后调用。 */
+    public void applyAmbient(){if(ambient!=null)ambient.applyLevel();}
     private void fitVideoSize(int vw,int vh) {
         if(vw<=0 || vh<=0 || surface==null) return;
         int sw=root.getWidth(),sh=root.getHeight();
         if(sw<=0 || sh<=0) return;
         float scale=(float)sh/vh;
         int width=Math.round(vw*scale),height=Math.round(vh*scale);
+        letterboxed=width<sw-dp(8);
+        if(ambient!=null && foreground){ambient.applyLevel();ambient.setLetterboxed(letterboxed);}
         ViewGroup.LayoutParams current=surface.getLayoutParams();
         if(current instanceof FrameLayout.LayoutParams && current.width==width && current.height==height
                 && ((FrameLayout.LayoutParams)current).gravity==Gravity.CENTER) return;
@@ -2665,6 +2674,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void resumePlayback(){
         if(ink.pengfei.lvguo.care.RestMode.enforce(this))return;
         foreground=true;
+        if(ambient!=null){ambient.applyLevel();ambient.setLetterboxed(letterboxed);}
         ui.removeCallbacks(careTick);ui.post(careTick);
         if(loadingRequested){ui.removeCallbacks(delayedLoading);ui.postDelayed(delayedLoading,failed?0:Math.max(0,1000-(android.os.SystemClock.elapsedRealtime()-loadingStartedAt)));}
         if(loading!=null && loading.getVisibility()==View.VISIBLE){ui.removeCallbacks(loadingTick);ui.post(loadingTick);}
@@ -2675,6 +2685,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         super.onPause();
     }
     private void pausePlayback(){
+        if(ambient!=null)ambient.stop();
         if(!foreground)return;
         ui.removeCallbacks(careTick);
         savePlaybackPosition();

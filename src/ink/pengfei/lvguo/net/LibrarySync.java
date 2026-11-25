@@ -240,6 +240,7 @@ public final class LibrarySync implements Store.Sync {
 
     static void syncProgress(String sid, String vid, String title, int idx, int pos, int dur, int count, long session) throws Exception {
         if (vid == null || vid.isEmpty() || !Store.pendingProgressIsCurrent(sid, vid, idx, pos, session)) return;
+        if (OtherSources.is(sid)) return;   // 西饭 / 河马只记在本机（红果云端不认这些 id）
         long historySubmittedAt = Store.progressSubmittedAt(sid, vid, idx, pos, session);
         long progressRateSubmittedAt = Store.progressRateSubmittedAt(sid, vid, idx, pos, session);
         if (historySubmittedAt == 0 || progressRateSubmittedAt == 0)
@@ -338,6 +339,7 @@ public final class LibrarySync implements Store.Sync {
     /** Writes and verifies the latest persisted intent; old queued toggles cannot clear a newer one. */
     private static void syncFavorite(String seriesId, boolean add, long session) throws Exception {
         if (!Store.favoriteIntentIsCurrent(seriesId, add, session)) return;
+        if (OtherSources.is(seriesId)) { Store.favoriteSyncedIfCurrent(seriesId, add, session); return; }
         Account.setFavorite(seriesId, add); // Account verifies the result by reading back the actual shelf.
         Store.favoriteSyncedIfCurrent(seriesId, add, session);
     }

@@ -84,7 +84,10 @@ public class SearchPage extends Page {
         col.setPadding(Ui.dp(ctx, 48), Ui.dp(ctx, 28), Ui.dp(ctx, 48), Ui.dp(ctx, 40));
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        mScroll.addView(col, new FrameLayout.LayoutParams(-1, -2));
+        FrameLayout scrollBody = new FrameLayout(ctx);   // 内容 + 右上角二维码一起滚动
+        scrollBody.setClipChildren(false);
+        scrollBody.addView(col, new FrameLayout.LayoutParams(-1, -2));
+        mScroll.addView(scrollBody, new FrameLayout.LayoutParams(-1, -2));
         root.addView(mScroll, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout header=Ui.row(ctx);
@@ -141,7 +144,9 @@ public class SearchPage extends Page {
         boxLp.topMargin = Ui.dp(ctx, 18);
         boxLp.rightMargin = Ui.dp(ctx, QR_CARD_DP + 24);   // 右上角留给「扫码输入」二维码
         col.addView(searchRow, boxLp);
-        root.addView(buildQrCard(), qrLp());
+        // 二维码跟着搜索框走（放在滚动内容里），往下翻结果时一起滚走，不挡卡片
+        mQrCard = buildQrCard();
+        scrollBody.addView(mQrCard, qrLp());
 
 
         mInput.setOnFocusChangeListener((v, has) -> {
@@ -262,6 +267,7 @@ public class SearchPage extends Page {
     // ------------------------------------------------------------ 扫码输入（直接显示在页面右上角，输入法弹出来也挡不住）
 
     private static final int QR_CARD_DP = 132;
+    private View mQrCard;
     private android.widget.ImageView mQr;
     private TextView mQrHint;
 
@@ -476,13 +482,14 @@ public class SearchPage extends Page {
         mInput.setSelection(mInput.length());
         mInput.setHint("输入剧名…");
         mInput.clearFocus();
-        searchGeneration++;searchPage=1;searchTotal=0;searchBusy=false;searchHasMore=true;searchItems.clear();searchIds.clear();
+        searchGeneration++;searchPage=1;searchTotal=0;searchBusy=false;searchHasMore=true;searchItems.clear();searchIds.clear();pendingOthers.clear();
         setHotVisible(false);
         if (mHistoryHead != null) { mHistoryHead.setVisibility(View.GONE); mHistoryRow.setVisibility(View.GONE); }
         mScroll.smoothScrollTo(0,0);
         mResultBox.setVisibility(View.VISIBLE);mResultTitle.setText("搜索结果");mGrid.setData(null);mGrid.showLoading();
         loadSearchPage();
     }
+    private final List<Series> pendingOthers=new ArrayList<>();
     private void loadSearchPage(){
         if(searchBusy || !searchHasMore || mQuery.isEmpty())return;
         searchBusy=true;searchFailed=false;final int generation=searchGeneration,page=searchPage;final String query=mQuery;
@@ -490,9 +497,18 @@ public class SearchPage extends Page {
         if(searchItems.isEmpty())mHint.setText("正在搜索「"+query+"」…");
         App.io().execute(()->{try{
             OnlineSearch.Page found=OnlineSearch.page(query,page);
+            // 第一页同时搜西饭 / 河马，接在红果结果后面（片源标在卡片角上）
+            final List<Series> others=new ArrayList<>();
+            if(page==1){
+                for(String src:new String[]{ink.pengfei.lvguo.net.OtherSources.XIFAN,ink.pengfei.lvguo.net.OtherSources.HEMA}){
+                    try{for(Series s:ink.pengfei.lvguo.net.OtherSources.search(src,query,1).items){if(others.size()>=24)break;others.add(s);}}catch(Exception ignored){}
+                }
+            }
             host.runOnUiThread(()->{
                 if(generation!=searchGeneration)return;
-                searchBusy=false;searchPage=found.number+1;searchTotal=found.total;searchHasMore=found.more;
+                // 红果第一页之后紧跟西饭 / 河马（不等红果翻完，否则基本看不到）
+                found.items.addAll(others);
+                searchBusy=false;searchPage=found.number+1;searchTotal=found.total+others.size();searchHasMore=found.more;
                 List<Series> added=new ArrayList<>();for(Series item:found.items)if(searchIds.add(item.seriesId)){searchItems.add(item);added.add(item);}
                 if(page==1)mGrid.setData(searchItems);else mGrid.append(added);
                 mHint.setText(searchItems.isEmpty()?"没有找到相关短剧":"共 "+Math.max(searchTotal,searchItems.size())+" 部");

@@ -103,6 +103,8 @@ public final class NfCard extends FrameLayout implements HScrollRow.Visible {
             if (!heat.isEmpty()) parts.add(heat);
             sub.setText(android.text.TextUtils.join(" · ", parts));
         }
+        if (s != null && ink.pengfei.lvguo.net.OtherSources.is(s.seriesId))
+            setBadge(ink.pengfei.lvguo.net.OtherSources.label(ink.pengfei.lvguo.net.OtherSources.sourceOf(s.seriesId)));
         if (rank > 0) {
             Typeface tf = Typeface.create("sans-serif-condensed", Typeface.BOLD);
             rankFill = new Paint(Paint.ANTI_ALIAS_FLAG);
