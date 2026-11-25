@@ -251,6 +251,8 @@ public final class LocalService extends Service {
                 play.putExtra(PlayerActivity.EXTRA_VID,selected.vid).putExtra(PlayerActivity.EXTRA_EPISODE_NO,selected.index);
                 play.putExtra("position_ms",position);
                 play.putExtra(PlayerActivity.EXTRA_COVER,body.optString("cover"));new Handler(Looper.getMainLooper()).post(()->{Pairing.dismiss();startActivity(play);});result.put("ok",true);
+            }else if("/api/remote/volume".equals(path)){
+                result=volumeState((android.media.AudioManager)getSystemService(AUDIO_SERVICE));
             }else if("/api/remote/key".equals(path) && "POST".equals(method)){
                 result=remoteKey(body.optString("key"),body.optString("phase","tap"));
             }else if("/api/control".equals(path) && "POST".equals(method)){
@@ -276,27 +278,73 @@ public final class LocalService extends Service {
             new Handler(Looper.getMainLooper()).post(()->{Pairing.dismiss();startActivity(home);});
             return new JSONObject().put("ok",true);
         }
+        // 音量：直接调电视的媒体音量（带系统音量条），不管果多在不在前台都能用
+        if("vol_up".equals(key)||"vol_down".equals(key)||"mute".equals(key))return volume(key);
         final Integer code=KEYS.get(key);if(code==null)throw new IOException("未知按键");
         final String ph=phase==null?"tap":phase;
-        FutureTask<Boolean> task=new FutureTask<>(()->{
-            android.app.Activity top=App.topActivity();
-            if(top==null||top.isFinishing())return false;
-            long now=SystemClock.uptimeMillis();
-            if("down".equals(ph)){keyDown.put(code,now);top.dispatchKeyEvent(new android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_DOWN,code,0));}
-            else if("up".equals(ph)){Long d=keyDown.remove(code);top.dispatchKeyEvent(new android.view.KeyEvent(d==null?now:d,now,android.view.KeyEvent.ACTION_UP,code,0));}
-            else if("repeat".equals(ph)){Long d=keyDown.get(code);top.dispatchKeyEvent(new android.view.KeyEvent(d==null?now:d,now,android.view.KeyEvent.ACTION_DOWN,code,1));}
-            else{top.dispatchKeyEvent(new android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_DOWN,code,0));top.dispatchKeyEvent(new android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_UP,code,0));}
-            return true;
-        });
-        new Handler(Looper.getMainLooper()).post(task);
-        boolean delivered=task.get(3,TimeUnit.SECONDS);
-        if(!delivered){
+        if(App.topActivity()==null){
             // 果多不在前台：先把它叫到前台（这一下不算按键）
             Intent open=new Intent(this,ink.pengfei.lvguo.ui.RootActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             new Handler(Looper.getMainLooper()).post(()->startActivity(open));
             return new JSONObject().put("ok",true).put("opened",true);
         }
+        long now=SystemClock.uptimeMillis();
+        List<android.view.KeyEvent> events=new ArrayList<>();
+        synchronized(keyDown){
+            if("down".equals(ph)){keyDown.put(code,now);events.add(new android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_DOWN,code,0));}
+            else if("up".equals(ph)){Long d=keyDown.remove(code);events.add(new android.view.KeyEvent(d==null?now:d,now,android.view.KeyEvent.ACTION_UP,code,0));}
+            else if("repeat".equals(ph)){Long d=keyDown.get(code);events.add(new android.view.KeyEvent(d==null?now:d,now,android.view.KeyEvent.ACTION_DOWN,code,1));}
+            else{events.add(new android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_DOWN,code,0));events.add(new android.view.KeyEvent(now,now+40,android.view.KeyEvent.ACTION_UP,code,0));}
+        }
+        // 先送给最上面的弹窗（退出确认、选集、选项、扫码页…），没有弹窗才送给当前界面——和实体遥控器的焦点顺序一样。
+        // （系统级按键注入要 INJECT_EVENTS 权限，普通 App 拿不到，所以按窗口自己派发）
+        FutureTask<Boolean> task=new FutureTask<>(()->{
+            android.app.Dialog dialog=App.topDialog();
+            android.app.Activity top=App.topActivity();
+            if(dialog!=null){
+                android.view.Window w=dialog.getWindow();
+                for(android.view.KeyEvent e:events){
+                    // Dialog.dispatchKeyEvent 会先走 OnKeyListener / 焦点控件，再走 onBackPressed（返回关弹窗）
+                    if(!dialog.dispatchKeyEvent(e) && w!=null)moveFocus(w.getDecorView(),e);
+                }
+                return true;
+            }
+            if(top==null||top.isFinishing())return false;
+            for(android.view.KeyEvent e:events)if(!top.dispatchKeyEvent(e))moveFocus(top.getWindow().getDecorView(),e);
+            return true;
+        });
+        new Handler(Looper.getMainLooper()).post(task);
+        task.get(3,TimeUnit.SECONDS);
         return new JSONObject().put("ok",true);
+    }
+
+    /** 方向键没人处理时按系统规则移动焦点（实体遥控器的这一步发生在系统输入层，自己派发的按键不会自动做）。 */
+    private static void moveFocus(android.view.View root,android.view.KeyEvent e){
+        if(e.getAction()!=android.view.KeyEvent.ACTION_DOWN||!(root instanceof android.view.ViewGroup))return;
+        int dir;
+        switch(e.getKeyCode()){
+            case android.view.KeyEvent.KEYCODE_DPAD_UP:dir=android.view.View.FOCUS_UP;break;
+            case android.view.KeyEvent.KEYCODE_DPAD_DOWN:dir=android.view.View.FOCUS_DOWN;break;
+            case android.view.KeyEvent.KEYCODE_DPAD_LEFT:dir=android.view.View.FOCUS_LEFT;break;
+            case android.view.KeyEvent.KEYCODE_DPAD_RIGHT:dir=android.view.View.FOCUS_RIGHT;break;
+            default:return;
+        }
+        android.view.View focused=root.findFocus();
+        android.view.View next=focused==null?android.view.FocusFinder.getInstance().findNextFocus((android.view.ViewGroup)root,null,dir)
+                :android.view.FocusFinder.getInstance().findNextFocus((android.view.ViewGroup)root,focused,dir);
+        if(next!=null)next.requestFocus(dir);
+    }
+
+    private JSONObject volume(String key)throws Exception{
+        android.media.AudioManager am=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+        int dir="vol_up".equals(key)?android.media.AudioManager.ADJUST_RAISE:"vol_down".equals(key)?android.media.AudioManager.ADJUST_LOWER:android.media.AudioManager.ADJUST_TOGGLE_MUTE;
+        am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,dir,android.media.AudioManager.FLAG_SHOW_UI);
+        return volumeState(am);
+    }
+    private static JSONObject volumeState(android.media.AudioManager am)throws JSONException{
+        int max=am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC),cur=am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+        boolean muted=Build.VERSION.SDK_INT>=23&&am.isStreamMute(android.media.AudioManager.STREAM_MUSIC);
+        return new JSONObject().put("ok",true).put("volume",cur).put("max",max).put("muted",muted);
     }
 
     /** 电视基本信息：手机版 GuoDuo 发现 / 绑定时用（不含账号、记录等隐私）。 */

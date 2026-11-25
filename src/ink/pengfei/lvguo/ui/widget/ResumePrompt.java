@@ -75,7 +75,7 @@ public final class ResumePrompt {
     }
 
     private static void show(Activity host, Store.Item it) {
-        Dialog d = new Dialog(host);
+        Dialog d = new ink.pengfei.lvguo.ui.TrackedDialog(host);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = Ui.row(host);
         panel.setGravity(Gravity.CENTER_VERTICAL);

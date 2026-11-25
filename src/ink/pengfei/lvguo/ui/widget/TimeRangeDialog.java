@@ -25,7 +25,7 @@ public final class TimeRangeDialog {
     public interface Pick { void pick(int startMinute, int endMinute); }
 
     public static Dialog show(Activity host, String title, String hint, int start, int end, View returnFocus, Pick pick) {
-        Dialog d = new Dialog(host);
+        Dialog d = new ink.pengfei.lvguo.ui.TrackedDialog(host);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = Ui.column(host);
         Ui.padding(panel, 28, 24, 28, 22);

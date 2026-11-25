@@ -1560,7 +1560,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(settingsDialog!=null)settingsDialog.dismiss();
         final boolean visibleBefore=chromeVisible;final View focusedBefore=focusedView();
         ui.removeCallbacks(hideTask);
-        android.app.Dialog dialog=new android.app.Dialog(this);settingsDialog=dialog;
+        android.app.Dialog dialog=new ink.pengfei.lvguo.ui.TrackedDialog(this);settingsDialog=dialog;
         Ui.closeOnBack(dialog);
         LinearLayout panel=Ui.column(this);Ui.padding(panel,20,18,20,16);panel.setBackground(Ui.liquidGlass(this,22));
         panel.addView(text(heading,18,0xFFFFFFFF,true));

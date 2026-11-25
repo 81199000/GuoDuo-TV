@@ -87,6 +87,26 @@ public final class App extends Application {
         }
         return id;
     }
+    // ---- 果多：所有弹窗都登记在这里，手机遥控的按键先发给最上面那个弹窗（退出确认、选集、选项…）
+    private static final java.util.List<java.lang.ref.WeakReference<android.app.Dialog>> sDialogs = new java.util.ArrayList<>();
+    public static void dialogShown(android.app.Dialog d) {
+        synchronized (sDialogs) {
+            for (java.util.Iterator<java.lang.ref.WeakReference<android.app.Dialog>> it = sDialogs.iterator(); it.hasNext(); ) { android.app.Dialog x = it.next().get(); if (x == null || x == d) it.remove(); }
+            sDialogs.add(new java.lang.ref.WeakReference<>(d));
+        }
+    }
+    /** 当前最上面、正在显示的弹窗（没有则 null）。 */
+    public static android.app.Dialog topDialog() {
+        synchronized (sDialogs) {
+            for (int i = sDialogs.size() - 1; i >= 0; i--) {
+                android.app.Dialog d = sDialogs.get(i).get();
+                if (d != null && d.isShowing() && d.getWindow() != null && d.getWindow().getDecorView().isShown()) return d;
+                if (d == null || !d.isShowing()) sDialogs.remove(i);
+            }
+        }
+        return null;
+    }
+
     public static String tvName() {
         String n = prefs().getString("tv_name", null);
         return n != null && !n.isEmpty() ? n : "果多 · " + android.os.Build.MODEL;

@@ -25,7 +25,7 @@ public final class PinDialog {
     public interface Done { void done(String pin); }
 
     public static Dialog show(Activity host, String title, String hint, int minLen, int maxLen, View returnFocus, Done done) {
-        Dialog d = new Dialog(host);
+        Dialog d = new ink.pengfei.lvguo.ui.TrackedDialog(host);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = Ui.column(host);
         Ui.padding(panel, 28, 24, 28, 22);

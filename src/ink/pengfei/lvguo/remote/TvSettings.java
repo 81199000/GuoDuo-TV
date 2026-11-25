@@ -44,6 +44,11 @@ public final class TvSettings {
     private static JSONObject action(String key, String title, String confirm) throws Exception {
         return new JSONObject().put("key", key).put("type", "action").put("title", title).put("confirm", confirm);
     }
+    /** 果多项目仓库（手机遥控「设置 → 关于」里可点开）。 */
+    public static final String REPO_URL = "https://github.com/81199000/GuoDuo", REPO_TEXT = "81199000/GuoDuo";
+    private static JSONObject link(String key, String title, String text, String url) throws Exception {
+        return new JSONObject().put("key", key).put("type", "link").put("title", title).put("text", text).put("url", url);
+    }
     private static JSONObject group(String title, String foot, JSONObject... items) throws Exception {
         JSONArray a = new JSONArray(); for (JSONObject o : items) a.put(o);
         return new JSONObject().put("title", title).put("foot", foot == null ? "" : foot).put("items", a);
@@ -128,7 +133,8 @@ public final class TvSettings {
                                 new String[][]{{"history_clear", "清空观看记录", "将同步清空红果 App 的观看历史。"}}),
                                 historyFacts.toArray(new String[0][]))))
                 .put(group("关于", null,
-                        menu("about", "关于果多", version, null, new String[][]{})));
+                        menu("about", "关于果多", version, null, new String[][]{}),
+                        link("repo", "项目仓库", REPO_TEXT, REPO_URL)));
         return new JSONObject().put("groups", groups);
     }
 

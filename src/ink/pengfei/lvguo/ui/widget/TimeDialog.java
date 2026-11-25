@@ -25,7 +25,7 @@ public final class TimeDialog {
     public interface Pick { void pick(int minuteOfDay); }
 
     public static Dialog show(Activity host, String title, String hint, int minuteOfDay, View returnFocus, Pick pick) {
-        Dialog d = new Dialog(host);
+        Dialog d = new ink.pengfei.lvguo.ui.TrackedDialog(host);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = Ui.column(host);
         Ui.padding(panel, 28, 24, 28, 22);

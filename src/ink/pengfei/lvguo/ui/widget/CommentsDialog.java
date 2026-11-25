@@ -35,7 +35,7 @@ public final class CommentsDialog {
         return frame;
     }
     private void open(){
-        dialog=new Dialog(activity);LinearLayout panel=Ui.column(activity);Ui.padding(panel,24,22,24,18);panel.setBackgroundColor(Ui.SURFACE);
+        dialog=new ink.pengfei.lvguo.ui.TrackedDialog(activity);LinearLayout panel=Ui.column(activity);Ui.padding(panel,24,22,24,18);panel.setBackgroundColor(Ui.SURFACE);
         LinearLayout head=Ui.row(activity);head.addView(Ui.text(activity,heading,21,Ui.TEXT,true),Ui.lp(0,-2,1));
         TextView close=Ui.action(activity,"关闭",IconView.CLOSE,false);close.setTag("comments_close");close.setOnClickListener(v->dialog.dismiss());head.addView(close,Ui.lp(-2,Ui.dp(activity,44)));panel.addView(head);
         status=Ui.text(activity,"正在加载…",12,Ui.TEXT_3,false);Ui.padding(status,0,10,0,12);panel.addView(status);

@@ -26,7 +26,7 @@ public final class Pairing {
     public static void show(Activity host, String titleText, String hintText, String hash) {
         dismiss();
         try{host.startService(new Intent(host,LocalService.class));}catch(IllegalStateException ignored){}
-        Dialog dialog=new Dialog(host);
+        Dialog dialog=new ink.pengfei.lvguo.ui.TrackedDialog(host);
         Ui.closeOnBack(dialog);
         active=new java.lang.ref.WeakReference<>(dialog);
 

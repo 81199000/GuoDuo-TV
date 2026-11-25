@@ -4,7 +4,7 @@ import android.app.*;import android.graphics.Color;import android.graphics.drawa
 public final class TvDialog {
  private TvDialog(){}
  public static Dialog confirm(Activity host,String title,String message,String action,Runnable accept){
-  Dialog d=new Dialog(host);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  Dialog d=new ink.pengfei.lvguo.ui.TrackedDialog(host);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout panel=Ui.column(host);Ui.padding(panel,28,24,28,24);panel.setBackground(Ui.roundStroke(host,Ui.SURFACE,16,Ui.SEPARATOR,1));
   panel.addView(Ui.text(host,title,22,Ui.TEXT,true),Ui.lp(-1,-2));
   if(message!=null&&!message.isEmpty()){TextView body=Ui.text(host,message,15,Ui.TEXT_2,false);LinearLayout.LayoutParams lp=Ui.lp(-1,-2);lp.topMargin=Ui.dp(host,14);panel.addView(body,lp);}
@@ -20,7 +20,7 @@ public final class TvDialog {
   */
  public interface Pick { void pick(int index); }
  public static Dialog choose(Activity host,String title,String hint,String[] options,int selected,View returnFocus,Pick pick){
-  Dialog d=new Dialog(host);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  Dialog d=new ink.pengfei.lvguo.ui.TrackedDialog(host);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout panel=Ui.column(host);Ui.padding(panel,24,22,24,18);panel.setBackground(Ui.roundStroke(host,Ui.SURFACE,18,Ui.SEPARATOR,1));
   panel.addView(Ui.text(host,title,21,Ui.TEXT,true),Ui.lp(-1,-2));
   if(hint!=null&&!hint.isEmpty()){TextView h=Ui.text(host,hint,13,Ui.TEXT_3,false);LinearLayout.LayoutParams hl=Ui.lp(-1,-2);hl.topMargin=Ui.dp(host,6);panel.addView(h,hl);}

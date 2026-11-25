@@ -39,7 +39,7 @@ public final class DetailPanel {
     }
 
     public static Dialog show(Activity host, Spec s, View returnFocus) {
-        Dialog d = new Dialog(host);
+        Dialog d = new ink.pengfei.lvguo.ui.TrackedDialog(host);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = Ui.column(host);
         panel.setGravity(Gravity.CENTER_HORIZONTAL);

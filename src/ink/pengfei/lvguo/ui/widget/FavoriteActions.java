@@ -18,7 +18,7 @@ public final class FavoriteActions {
     }
     private static void prompt(Activity activity,String title,String message,String yes,String no,Runnable accept,Runnable decline,Runnable dismissed){
         if(activity.isFinishing() || activity.isDestroyed())return;
-        Dialog dialog=new Dialog(activity);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Dialog dialog=new ink.pengfei.lvguo.ui.TrackedDialog(activity);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout content=Ui.column(activity);Ui.padding(content,28,24,28,24);
         content.setBackground(Ui.roundStroke(activity,Ui.SURFACE,16,Ui.SEPARATOR,1));
         content.addView(Ui.text(activity,title,22,Ui.TEXT,true),Ui.lp(-1,-2));

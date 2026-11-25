@@ -13,7 +13,7 @@ import ink.pengfei.lvguo.ui.Ui;
 public final class UsageConsent {
     private UsageConsent(){}
     public static void show(Activity activity,Runnable accepted){
-        Dialog dialog=new Dialog(activity);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Dialog dialog=new ink.pengfei.lvguo.ui.TrackedDialog(activity);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout content=Ui.column(activity);Ui.padding(content,28,24,28,24);
         content.setBackground(Ui.roundStroke(activity,Ui.SURFACE,18,Ui.SEPARATOR,1));
         content.addView(Ui.text(activity,"使用须知",24,Ui.TEXT,true),Ui.lp(-1,-2));

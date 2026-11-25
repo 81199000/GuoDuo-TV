@@ -25,7 +25,7 @@ final class UpdateDialog {
     private View fill, rest;
 
     UpdateDialog(Activity host, String title, String message, boolean progress, Runnable onClose, Btn... btns) {
-        dialog = new Dialog(host);
+        dialog = new ink.pengfei.lvguo.ui.TrackedDialog(host);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = Ui.column(host);
         Ui.padding(panel, 28, 24, 28, 24);

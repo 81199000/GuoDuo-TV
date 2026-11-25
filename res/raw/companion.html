@@ -355,6 +355,16 @@ dialog.alert::backdrop{background:rgba(0,0,0,.32)}
 .pad-keys button .i{width:24px;height:24px;color:var(--t1)}
 .pad-keys button:active{background:var(--fill)}
 .pad-hint{font-size:12px;line-height:18px;color:var(--t3);text-align:center;margin-top:16px}
+.vol-row{display:flex;align-items:center;gap:10px;margin-top:22px;padding:8px;border-radius:20px;background:var(--fill-2)}
+.vol-btn{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;color:var(--t1);flex:none;touch-action:none}
+.vol-btn .i{width:24px;height:24px}
+.vol-btn:active{background:var(--fill)}
+.vol-btn.mute.on{color:var(--accent)}
+.vol-meter{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
+.vol-meter small{font-size:12px;color:var(--t2)}
+.vol-track{height:6px;border-radius:3px;background:var(--fill);overflow:hidden}
+.vol-fill{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .2s}
+.vol-num{font-size:13px;font-weight:600;min-width:28px;text-align:right}
 .pad-seg{margin:0 auto 16px;max-width:240px}
 
 /* 果多：设置页顶部名片 */
@@ -368,6 +378,8 @@ dialog.alert::backdrop{background:rgba(0,0,0,.32)}
 .set-remote{height:34px;padding:0 12px;font-size:13px;gap:5px;flex:none}
 .set-remote .i{width:18px;height:18px}
 .group-foot{font-size:12px;line-height:17px;color:var(--t3);padding:7px 16px 0}
+a.cell{color:inherit;text-decoration:none}
+.link-value{color:var(--accent-text)!important;font-size:13px;white-space:nowrap}
 /* ============================================================ Me & settings */
 .device{display:flex;align-items:center;gap:14px;margin:0 20px;padding:14px 14px 14px 16px;border-radius:18px;background:var(--raised);cursor:pointer;text-align:left}
 [data-theme=dark] .device{background:var(--surface)}
@@ -989,6 +1001,10 @@ body.has-mini .dock::before{display:none}
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"/><path d="M10 20.5h4"/></symbol>
 <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/></symbol>
 <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
+<symbol id="i-vol-up" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+<symbol id="i-vol-down" viewBox="0 0 24 24"><path d="M5 9.5h3.5L13 5.5v13l-4.5-4H5z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
 <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15"/></symbol>
 <symbol id="i-house2" viewBox="0 0 24 24"><path d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6H9v6H5A1.5 1.5 0 0 1 3.5 19z"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7.5 4.5 12 9 16.5"/><path d="M5 12h9.5a5 5 0 0 1 0 10H12"/></symbol>
@@ -1597,8 +1613,20 @@ function PadPanel(){
   for(const ev of ['pointerup','pointercancel','pointerleave'])ok.addEventListener(ev,okUp);
   const key=(ic,label,k)=>h('button',{'aria-label':label,onclick:()=>{vibe();sendKey(k)}},icon(ic),label);
   const keys=h('div',{class:'pad-keys'},key('undo','返回','back'),key('house2','首页','home'),key('menu','菜单','menu'),key('pp','播放/暂停','playpause'));
-  const hint=h('p',{class:'pad-hint',text:'和电视遥控器一样：左右快进快退，上下换集（推荐里换剧），OK 暂停，按住 OK 2 秒倍速，菜单键呼出右侧菜单'});
-  return {el:h('div',{},pad,keys,hint),reset(){ok.classList.remove('boost')}};
+  /* 音量：直接调电视媒体音量（电视上会出系统音量条），按住连续调 */
+  const volText=h('b',{class:'vol-num',text:'—'}),volBar=h('i',{class:'vol-fill'});
+  const paintVol=j=>{if(!j||j.max==null)return;volText.textContent=j.muted?'静音':String(j.volume);volBar.style.width=(j.muted?0:Math.round(j.volume*100/Math.max(1,j.max)))+'%';muteB.classList.toggle('on',!!j.muted)};
+  const vol=async k=>{try{paintVol(await api('/api/remote/key',{key:k}))}catch(e){toast(e.message)}};
+  const volBtn=(ic,label,k)=>{const b=h('button',{class:'vol-btn','aria-label':label},icon(ic));let t=0,r=0;
+    const stop=()=>{clearTimeout(t);clearInterval(r)};
+    b.addEventListener('pointerdown',e=>{e.preventDefault();vibe();vol(k);t=setTimeout(()=>{r=setInterval(()=>vol(k),220)},450)});
+    for(const ev of ['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,stop);return b};
+  const muteB=h('button',{class:'vol-btn mute','aria-label':'静音',onclick:()=>{vibe();vol('mute')}},icon('mute'));
+  const volume=h('div',{class:'vol-row'},muteB,volBtn('vol-down','音量减','vol_down'),
+    h('div',{class:'vol-meter'},h('small',{text:'音量'}),h('div',{class:'vol-track'},volBar),volText),volBtn('vol-up','音量加','vol_up'));
+  api('/api/remote/volume').then(paintVol).catch(()=>{});
+  const hint=h('p',{class:'pad-hint',text:'和电视遥控器一样：左右快进快退，上下换集（推荐里换剧），OK 暂停，按住 OK 2 秒倍速，菜单键呼出右侧菜单；电视上弹出的确认框也能直接用方向键和 OK 操作'});
+  return {el:h('div',{},pad,volume,keys,hint),reset(){ok.classList.remove('boost')}};
 }
 function RemotePage(){
   const bgImg=h('img'),artImg=h('img'),art=h('div',{class:'now-art'},artImg);
@@ -1871,6 +1899,7 @@ function SettingsPage(){
     if(it.type==='menu')return cell(ic,color,it.title,[value(it.text||'')],()=>menuSheet(it));
     if(it.type==='time')return cell(ic,color,it.title,[value(it.text||'')],()=>timeSheet(it));
     if(it.type==='range')return cell(ic,color,it.title,[value(it.text||'')],()=>rangeSheet(it));
+    if(it.type==='link')return h('a',{class:'cell',href:it.url,target:'_blank',rel:'noopener'},badge(ic,color),h('span',{class:'label',text:it.title}),h('span',{class:'value link-value',text:it.text||''}),icon('link','chev'));
     if(it.type==='action')return h('button',{class:'cell',onclick:async()=>{if(await ask({title:it.title+'？',message:it.confirm,actions:[{label:'取消',value:''},{label:'清理',value:'y',style:'danger strong'}]})!=='y')return;try{if(it.key==='history_clear')await clearHistoryOnTv();else{await setTv(it.key,true);toast('已清理')}}catch(e){toast(e.message)}}},
       badge(ic,color),h('span',{class:'label danger-text',text:it.title}));
     return cell(ic,color,it.title,[value(it.text||'')]);
@@ -1907,14 +1936,14 @@ function SettingsPage(){
   /* 二级菜单：标题 + 总量，中间信息块，底部整宽操作按钮（危险操作红色）；关于页是链接列表 */
   function menuSheet(it){
     const acts=[...(it.actions||[])];
-    if(it.key==='about')acts.push({key:'notice',title:'使用须知'},{key:'diag',title:'播放诊断'});
+    if(it.key==='about')acts.push({key:'repo',title:'项目仓库 · github.com/81199000/GuoDuo'},{key:'notice',title:'使用须知'},{key:'diag',title:'播放诊断'});
     if(it.key==='phone_app'){openSheet({title:'手机版 GuoDuo',body:h('div',{class:'detail-sheet'},
       h('div',{class:'set-hero in-sheet'},h('img',{src:'/guoduo-icon.png',alt:''}),h('div',{},h('b',{text:'免扫码遥控'}),h('small',{text:'手机版 GuoDuo 即将支持'}))),
       h('div',{class:'ds-facts'},h('div',{},h('span',{text:'发现方式'}),h('strong',{text:'同一 Wi‑Fi 自动发现'})),h('div',{},h('span',{text:'绑定'}),h('strong',{text:'一次绑定，长期有效'})),h('div',{},h('span',{text:'失效'}),h('strong',{text:'电视改遥控密码时'}))),
       h('button',{class:'ds-action',text:'在电视上显示二维码',onclick:async()=>{history.back();await new Promise(r=>setTimeout(r,380));await setTv('pair_qr',true);toast('已在电视上打开二维码')}}))});return}
     const run=async a=>{
       history.back();await new Promise(r=>setTimeout(r,380));
-      if(a.key==='github'){toast('果多 · 自用版');return}
+      if(a.key==='repo'){window.open('https://github.com/81199000/GuoDuo','_blank','noopener');return}
       if(a.key==='notice'){ask({title:'使用须知',message:NOTICE,actions:[{label:'好',value:'',style:'strong'}]});return}
       if(a.key==='diag'){diagnostics();return}
       if(a.confirm&&await ask({title:a.title+'？',message:a.confirm,actions:[{label:'取消',value:''},{label:'确定',value:'y',style:'danger strong'}]})!=='y')return;
@@ -1931,7 +1960,7 @@ function SettingsPage(){
   function render(){
     if(!data){
       /* 首次加载：按真实分组结构画骨架，高度一致，加载完不跳 */
-      if(loading){box.replaceChildren(...[['播放',3],['弹幕',4],['这台电视',4],['外观',1],['数据',2],['关于',1]].map(([t,n])=>group(t,Array.from({length:n},()=>h('div',{class:'cell'},h('span',{class:'cell-icon',style:'background:var(--fill)'}),h('span',{class:'label'},h('span',{class:'sk-line',style:'display:inline-block;width:42%;height:15px;vertical-align:middle'})))))));return}
+      if(loading){box.replaceChildren(...[['播放',3],['弹幕',4],['这台电视',4],['外观',1],['数据',2],['关于',2]].map(([t,n])=>group(t,Array.from({length:n},()=>h('div',{class:'cell'},h('span',{class:'cell-icon',style:'background:var(--fill)'}),h('span',{class:'label'},h('span',{class:'sk-line',style:'display:inline-block;width:42%;height:15px;vertical-align:middle'})))))));return}
       box.replaceChildren(group('',h('div',{class:'cell'},h('span',{class:'label',text:'未连接到电视'}))));return}
     const tvName=(()=>{for(const g of data.groups)for(const it of g.items||[])if(it.key==='tv_name')return it.text;return ''})();
     const head=h('div',{class:'set-hero'},h('img',{src:'/guoduo-icon.png',alt:''}),
