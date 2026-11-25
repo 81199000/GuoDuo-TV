@@ -135,7 +135,7 @@ public final class TvSettings {
                                 new String[][]{{"history_clear", "清空观看记录", "将同步清空红果 App 的观看历史。"}}),
                                 historyFacts.toArray(new String[0][]))))
                 .put(group("关于", null,
-                        menu("about", "关于果多", version, null, new String[][]{}),
+                        menu("about", "关于 GuoDuo", version, null, new String[][]{}),
                         link("repo", "项目仓库", REPO_TEXT, REPO_URL)));
         return new JSONObject().put("groups", groups);
     }

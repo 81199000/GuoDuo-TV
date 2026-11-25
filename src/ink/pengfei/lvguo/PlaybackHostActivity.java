@@ -188,9 +188,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         brandMark.setImageResource(R.drawable.logo_mark);brandMark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         brandRow.addView(brandMark,Ui.lp(dp(34),dp(34)));
         LinearLayout brandWords=Ui.column(this);
-        brandWords.addView(text("果多",15,0xFFFFFFFF,true),Ui.lp(-2,-2));
-        LinearLayout.LayoutParams enLp=Ui.lp(-2,-2);enLp.topMargin=dp(2);
-        brandWords.addView(text("GuoDuo",9,0xB3FFFFFF,false),enLp);
+        brandWords.addView(text("GuoDuo",17,0xFFFFFFFF,true),Ui.lp(-2,-2));
         LinearLayout.LayoutParams bwLp=Ui.lp(-2,-2);bwLp.leftMargin=dp(8);brandRow.addView(brandWords,bwLp);
         View brandLine=new View(this);brandLine.setBackgroundColor(0x4DFFFFFF);
         LinearLayout.LayoutParams blLp=Ui.lp(Math.max(1,dp(1)),dp(26));blLp.leftMargin=dp(14);blLp.rightMargin=dp(14);brandRow.addView(brandLine,blLp);

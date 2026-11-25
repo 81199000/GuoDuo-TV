@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>绿果WEB · 管理后台</title>
+<title>GuoDuo · 管理后台</title>
 <link rel="icon" type="image/png" href="/shared/favicon.png">
 <script>try{var m=JSON.parse(localStorage.getItem('lvguo.settings')||'{}').theme||'auto';var d=m==='dark'||(m==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light')}catch(e){}</script>
 <style>
@@ -102,7 +102,7 @@ td.empty{border-bottom:0}
 </style>
 </head>
 <body>
-<header class="top"><img src="/shared/logo.png" alt=""><b>绿果<span>WEB</span></b><i>管理</i><span class="sp"></span><span class="role" id="me"></span><a class="back" href="/">返回</a></header>
+<header class="top"><img src="/shared/logo.png" alt=""><b>GuoDuo</b><i>管理</i><span class="sp"></span><span class="role" id="me"></span><a class="back" href="/">返回</a></header>
 <main id="main"></main>
 <div class="toast" id="toast"></div>
 <script>
@@ -125,7 +125,7 @@ td.empty{border-bottom:0}
   function when(s){if(!s)return '—';var d=new Date(s*1000),n=Date.now()/1000-s;if(n<60)return '刚刚';if(n<3600)return Math.floor(n/60)+' 分钟前';if(n<86400)return Math.floor(n/3600)+' 小时前';if(n<86400*7)return Math.floor(n/86400)+' 天前';return (d.getMonth()+1)+'月'+d.getDate()+'日'}
   function date(s){var d=new Date(s*1000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
   function api(p,body){return fetch(p,{method:body?'POST':'GET',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'操作失败');return j})})}
-  function inviteMsg(c){return '绿果WEB 邀请码：'+c+'\n'+location.origin+'\n选择「我有邀请码」并输入邀请码。'}
+  function inviteMsg(c){return 'GuoDuo 邀请码：'+c+'\n'+location.origin+'\n选择「我有邀请码」并输入邀请码。'}
   // ---------- 弹层
   function modal(html,onOpen){
     var m=document.createElement('div');m.className='mask';m.innerHTML='<div class="dlg">'+html+'</div>';document.body.appendChild(m);

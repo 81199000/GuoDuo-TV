@@ -57,7 +57,7 @@ public final class Pairing {
         ImageView mark=new ImageView(host);mark.setImageResource(ink.pengfei.lvguo.R.drawable.logo_mark);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
         brand.addView(mark,Ui.lp(dp(host,40),dp(host,40)));
         LinearLayout words=Ui.column(host);
-        words.addView(Ui.text(host,"GuoDuo 果多",18,0xFFFFFFFF,true),Ui.lp(-2,-2));
+        words.addView(Ui.text(host,"GuoDuo",18,0xFFFFFFFF,true),Ui.lp(-2,-2));
         LinearLayout.LayoutParams wl=Ui.lp(-2,-2);wl.topMargin=dp(host,3);
         words.addView(Ui.text(host,"短剧 · 电视版",11,0x99FFFFFF,false),wl);
         LinearLayout.LayoutParams wlp=Ui.lp(-2,-2);wlp.leftMargin=dp(host,12);brand.addView(words,wlp);

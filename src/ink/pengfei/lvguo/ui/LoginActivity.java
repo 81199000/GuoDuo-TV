@@ -86,7 +86,7 @@ public class LoginActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(ink.pengfei.lvguo.R.drawable.logo_mark);
         brand.addView(logo, Ui.lp(Ui.dp(this, 36), Ui.dp(this, 36)));
-        TextView appName = Ui.text(this, "果多", 20, Ui.TEXT, true);
+        TextView appName = Ui.text(this, "GuoDuo", 20, Ui.TEXT, true);
         LinearLayout.LayoutParams an = Ui.lp(-2, -2); an.leftMargin = Ui.dp(this, 12);
         brand.addView(appName, an);
         TextView ver = Ui.text(this, "v" + version(), 13, Ui.TEXT_3, false);
