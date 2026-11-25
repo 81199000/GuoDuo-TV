@@ -357,6 +357,17 @@ dialog.alert::backdrop{background:rgba(0,0,0,.32)}
 .pad-hint{font-size:12px;line-height:18px;color:var(--t3);text-align:center;margin-top:16px}
 .pad-seg{margin:0 auto 16px;max-width:240px}
 
+/* 果多：设置页顶部名片 */
+.set-hero{display:flex;align-items:center;gap:14px;margin:6px 16px 18px;padding:14px 16px;border-radius:18px;
+  background:linear-gradient(135deg,rgba(237,59,69,.22),rgba(237,59,69,.05) 60%),var(--fill-2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.set-hero img{width:48px;height:48px;border-radius:12px;flex:none}
+.set-hero>div{flex:1;min-width:0}
+.set-hero b{display:block;font-size:17px;font-weight:700}
+.set-hero small{display:block;font-size:12px;color:var(--t2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-hero.in-sheet{margin:0 0 14px}
+.set-remote{height:34px;padding:0 12px;font-size:13px;gap:5px;flex:none}
+.set-remote .i{width:18px;height:18px}
+.group-foot{font-size:12px;line-height:17px;color:var(--t3);padding:7px 16px 0}
 /* ============================================================ Me & settings */
 .device{display:flex;align-items:center;gap:14px;margin:0 20px;padding:14px 14px 14px 16px;border-radius:18px;background:var(--raised);cursor:pointer;text-align:left}
 [data-theme=dark] .device{background:var(--surface)}
@@ -974,6 +985,10 @@ body.has-mini .dock::before{display:none}
 <symbol id="i-broom" viewBox="0 0 24 24"><path d="M14.5 3.5 11 10M6 12.5h10l-1 8H7z"/><path d="M9.5 16.5v4M12.5 16.5v4"/></symbol>
 <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.5 20 6.5l-3 3"/><path d="M4 11.5v-1a4 4 0 0 1 4-4h12M7 20.5 4 17.5l3-3"/><path d="M20 12.5v1a4 4 0 0 1-4 4H4"/></symbol>
 <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"/><path d="M10 20.5h4"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
 <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15"/></symbol>
 <symbol id="i-house2" viewBox="0 0 24 24"><path d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6H9v6H5A1.5 1.5 0 0 1 3.5 19z"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7.5 4.5 12 9 16.5"/><path d="M5 12h9.5a5 5 0 0 1 0 10H12"/></symbol>
@@ -1811,10 +1826,14 @@ function reservationBadge(item){
 function SettingsPage(){
   const box=h('div');
   const badge=(name,color)=>h('span',{class:'cell-icon',style:'background:'+color},icon(name));
-  const group=(title,body)=>h('div',{class:'group'},title?h('div',{class:'group-title',text:title}):null,h('div',{class:'group-body'},body));
-  const ICON={resume:['play','#34c759'],unfollow:['star','#ff2d55'],quality:['hd','#5856d6'],autoplay:['loop','#34c759'],speedlock:['lock','#007aff'],decoder:['pulse','#00c7be'],
-    dm_on:['bubble','#ff9500'],dm_speed:['speed','#ff9500'],dm_size:['doc','#ff9500'],dm_alpha:['sparkle','#ff9500'],theme:['sparkle','#5856d6'],rail_labels:['list','#8e8e93'],dark_window:['info','#1c1c1e'],
-    account:['person','#007aff'],cache_video:['play','#8e8e93'],cache_image:['grid','#8e8e93'],cache_clear:['broom','#ff3b30'],version:['info','#636366'],github:['doc','#636366']};
+  const group=(title,body,foot)=>h('div',{class:'group'},title?h('div',{class:'group-title',text:title}):null,h('div',{class:'group-body'},body),foot?h('div',{class:'group-foot',text:foot}):null);
+  /* 果多配色：播放 / 弹幕用果红，提醒休息用暖橙，这台电视用石墨，数据 / 关于用灰 */
+  const R='#ed3b45',O='#f2994a',G='#3a3a40',N='#636366';
+  const ICON={quality:['hd',R],autoplay:['loop',R],speedlock:['lock',R],decoder:['pulse',R],
+    dm_on:['bubble',R],dm_speed:['speed',R],dm_size:['doc',R],dm_alpha:['sparkle',R],
+    care_remind:['pulse',O],care_clock:['clock',O],rest_on:['moon',O],rest_range:['clock',O],rest_warn:['bell',O],
+    tv_name:['tv',G],tv_addr:['remote',G],remote_pwd:['lock',G],phone_app:['phone',G],
+    theme:['sparkle',N],dark_start:['moon',N],dark_end:['sun',N],cache:['broom',N],records:['list',N],about:['info',N]};
   const TV_THEME=['跟随系统','浅色','深色','按时间段'],PHONE={system:0,light:1,dark:2},PHONE_KEY=['system','light','dark'];
   const el=h('section',{class:'page grouped'},navbar({title:'设置',left:[backBtn()]}),box);
   let data=null;
@@ -1889,6 +1908,10 @@ function SettingsPage(){
   function menuSheet(it){
     const acts=[...(it.actions||[])];
     if(it.key==='about')acts.push({key:'notice',title:'使用须知'},{key:'diag',title:'播放诊断'});
+    if(it.key==='phone_app'){openSheet({title:'手机版 GuoDuo',body:h('div',{class:'detail-sheet'},
+      h('div',{class:'set-hero in-sheet'},h('img',{src:'/guoduo-icon.png',alt:''}),h('div',{},h('b',{text:'免扫码遥控'}),h('small',{text:'手机版 GuoDuo 即将支持'}))),
+      h('div',{class:'ds-facts'},h('div',{},h('span',{text:'发现方式'}),h('strong',{text:'同一 Wi‑Fi 自动发现'})),h('div',{},h('span',{text:'绑定'}),h('strong',{text:'一次绑定，长期有效'})),h('div',{},h('span',{text:'失效'}),h('strong',{text:'电视改遥控密码时'}))),
+      h('button',{class:'ds-action',text:'在电视上显示二维码',onclick:async()=>{history.back();await new Promise(r=>setTimeout(r,380));await setTv('pair_qr',true);toast('已在电视上打开二维码')}}))});return}
     const run=async a=>{
       history.back();await new Promise(r=>setTimeout(r,380));
       if(a.key==='github'){toast('果多 · 自用版');return}
@@ -1908,11 +1931,15 @@ function SettingsPage(){
   function render(){
     if(!data){
       /* 首次加载：按真实分组结构画骨架，高度一致，加载完不跳 */
-      if(loading){box.replaceChildren(...[['播放',4],['弹幕',4],['外观',2],['数据',2],['关于',1]].map(([t,n])=>group(t,Array.from({length:n},()=>h('div',{class:'cell'},h('span',{class:'cell-icon',style:'background:var(--fill)'}),h('span',{class:'label'},h('span',{class:'sk-line',style:'display:inline-block;width:42%;height:15px;vertical-align:middle'})))))));return}
+      if(loading){box.replaceChildren(...[['播放',3],['弹幕',4],['这台电视',4],['外观',1],['数据',2],['关于',1]].map(([t,n])=>group(t,Array.from({length:n},()=>h('div',{class:'cell'},h('span',{class:'cell-icon',style:'background:var(--fill)'}),h('span',{class:'label'},h('span',{class:'sk-line',style:'display:inline-block;width:42%;height:15px;vertical-align:middle'})))))));return}
       box.replaceChildren(group('',h('div',{class:'cell'},h('span',{class:'label',text:'未连接到电视'}))));return}
-    box.replaceChildren(...data.groups.filter(g=>g.title!=='账号').map(g=>{
-      const rows=(g.items||[]).map(item);
-      return group(g.title,rows)}));
+    const tvName=(()=>{for(const g of data.groups)for(const it of g.items||[])if(it.key==='tv_name')return it.text;return ''})();
+    const head=h('div',{class:'set-hero'},h('img',{src:'/guoduo-icon.png',alt:''}),
+      h('div',{},h('b',{text:'GuoDuo 果多'}),h('small',{text:(tvName||'电视')+' · 已连接'})),
+      h('button',{class:'btn btn-glass set-remote',onclick:()=>switchTab('remote')},icon('remote'),'遥控器'));
+    box.replaceChildren(head,...data.groups.filter(g=>g.title!=='账号').map(g=>{
+      const rows=(g.items||[]).filter(it=>it.key!=='tv_name').map(item);
+      return rows.length?group(g.title,rows,g.foot):null}));
   }
   let loading=true;
   api('/api/tv/settings').then(j=>{data=j}).catch(()=>{}).finally(()=>{loading=false;render()});

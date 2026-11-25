@@ -171,9 +171,6 @@ public class SettingsPage extends Page {
         sections.clear();
 
         Section play = new Section("play", "播放", IconView.PLAY_CIRCLE, null);
-        play.items.add(new Item("resume", "启动续播", () -> RESUME_LABEL[resumeMode()], row ->
-                TvDialog.choose(host, "启动续播", null, RESUME_LABEL, resumeMode(), row, i -> {
-                    App.prefs().edit().putInt("resume_on_launch", i).apply(); refreshRows(); })));
         play.items.add(new Item("quality", "默认画质", () -> QUALITY_LABEL[qualityIndex()], row ->
                 TvDialog.choose(host, "默认画质", null, QUALITY_LABEL, qualityIndex(), row, i -> {
                     App.prefs().edit().putString("quality", QUALITIES[i]).apply(); refreshRows(); })));
@@ -209,12 +206,6 @@ public class SettingsPage extends Page {
                     if (i == Ui.savedMode()) return;
                     Ui.saveMode(i);
                     host.applyThemeInPlace("theme");
-                })));
-        look.items.add(new Item("rail_labels", "导航文字", () -> ink.pengfei.lvguo.ui.RootActivity.railLabels() ? "显示" : "隐藏", row ->
-                TvDialog.choose(host, "导航文字", null, new String[]{"显示", "隐藏"}, ink.pengfei.lvguo.ui.RootActivity.railLabels() ? 0 : 1, row, i -> {
-                    App.prefs().edit().putBoolean("rail_labels", i == 0).apply();
-                    host.applyRailLabels();
-                    refreshRows();
                 })));
         sections.add(look);
 

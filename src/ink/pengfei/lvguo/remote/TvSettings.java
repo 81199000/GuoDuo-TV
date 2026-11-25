@@ -83,13 +83,12 @@ public final class TvSettings {
         String[] themes = THEME.clone();
         if (Ui.savedMode() == Ui.MODE_SCHEDULE) themes[3] = "按时间段 · " + Ui.darkWindowLabel();
         JSONObject theme = choice("theme", "界面主题", themes, Ui.savedMode(), null);
-        JSONObject rail = toggle("rail_labels", "导航文字", ink.pengfei.lvguo.ui.RootActivity.railLabels(), null);
         // 选了「按时间段」才出现「深色时间段」
         JSONObject look = Ui.savedMode() == Ui.MODE_SCHEDULE
                 ? group("外观", null, theme,
                         time("dark_start", "深色开始", Ui.darkStart(), Ui.clock(Ui.darkStart()), null),
-                        time("dark_end", "深色结束", Ui.darkEnd(), (Ui.darkEnd() <= Ui.darkStart() ? "次日 " : "") + Ui.clock(Ui.darkEnd()), null), rail)
-                : group("外观", null, theme, rail);
+                        time("dark_end", "深色结束", Ui.darkEnd(), (Ui.darkEnd() <= Ui.darkStart() ? "次日 " : "") + Ui.clock(Ui.darkEnd()), null))
+                : group("外观", null, theme);
         java.util.List<Store.Item> historyItems = Store.history();
         java.util.List<String[]> historyFacts = new java.util.ArrayList<>();
         historyFacts.add(new String[]{"看过的剧", historyItems.size() + " 部"});
@@ -99,7 +98,6 @@ public final class TvSettings {
         }
         JSONArray groups = new JSONArray()
                 .put(group("播放", null,
-                        choice("resume", "启动续播", RESUME, Math.max(0, Math.min(2, App.prefs().getInt("resume_on_launch", 0))), null),
                         choice("quality", "默认画质", QUALITY, qualityIndex(), null),
                         toggle("autoplay", "自动连播", App.prefs().getBoolean("autoplay_next", true), null),
                         toggle("speedlock", "保持倍速", App.prefs().getBoolean("speed_lock", false), null)))
@@ -115,9 +113,12 @@ public final class TvSettings {
                         toggle("rest_on", "强制休息", RestMode.enabled(), null),
                         range("rest_range", "休息时段", RestMode.startMinute(), RestMode.endMinute(), RestMode.windowLabel()),
                         choice("rest_warn", "提前预告", warnLabels(), indexOf(RestMode.WARN_OPTIONS, RestMode.warnSeconds()), null)))
-                .put(group("遥控", "手机遥控可访问账号资料与观看记录。公共或不可信网络下，请设置遥控密码或关闭手机遥控。",
-                        info("remote_on", "手机遥控", RemoteAuth.remoteOn() ? "开启" : "关闭"),
-                        info("remote_pwd", "遥控密码", RemoteAuth.hasPassword() ? "已设置（在电视上修改）" : "未设置（在电视上设置）")))
+                .put(group("这台电视", "手机遥控可访问账号资料与观看记录。公共或不可信网络下，请在电视「设置 → 遥控」设置遥控密码。",
+                        info("tv_name", "电视名称", App.tvName()),
+                        info("tv_addr", "连接地址", LocalService.address() == null ? "未连网" : LocalService.address().replace("http://", "").replaceAll("/$", "")),
+                        info("remote_pwd", "遥控密码", RemoteAuth.hasPassword() ? "已设置" : "未设置"),
+                        menu("phone_app", "手机版 GuoDuo", "免扫码", "同一 Wi-Fi 下自动找到这台电视，绑定一次即可遥控",
+                                new String[][]{{"pair_qr", "在电视上显示二维码", ""}})))
                 .put(look)
                 .put(group("数据", null,
                         facts(menu("cache", "缓存占用", mb(video + image), "清理不影响收藏和观看记录",
@@ -127,7 +128,7 @@ public final class TvSettings {
                                 new String[][]{{"history_clear", "清空观看记录", "将同步清空红果 App 的观看历史。"}}),
                                 historyFacts.toArray(new String[0][]))))
                 .put(group("关于", null,
-                        menu("about", "关于软件", version, null, new String[][]{{"github", "前往仓库", ""}})));
+                        menu("about", "关于果多", version, null, new String[][]{})));
         return new JSONObject().put("groups", groups);
     }
 
@@ -204,6 +205,7 @@ public final class TvSettings {
             }
             case "rail_labels": e.putBoolean("rail_labels", on).apply(); onTv(ink.pengfei.lvguo.ui.RootActivity::applyRailLabels); break;
             case "history_clear": Store.clearHistory(); break;
+            case "pair_qr": onTv(r -> Pairing.show(r)); break;
             case "cache_clear":
                 ink.pengfei.lvguo.img.ImageLoader.clearDisk(); ink.pengfei.lvguo.img.ImageLoader.clearMemory();
                 ink.pengfei.lvguo.media.VideoCache.clear(App.ctx()); break;

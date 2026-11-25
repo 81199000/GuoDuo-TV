@@ -119,11 +119,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         // 导航默认收起：启动后把焦点交给内容区（首页数据到达后会再落到第一张卡）。
         mPages[TAB_HOME].focusFirst();
         reportStartupDrawn();
-        // 启动续播：上次没看完的剧（弹窗询问 / 直接续播 / 不提示，见设置 → 播放）
-        // 强制休息结束回到首页时不续播（需求：休息结束不自动恢复之前的视频）
-        if(!getIntent().getBooleanExtra(ink.pengfei.lvguo.care.RestActivity.EXTRA_AFTER_REST,false))
-            mRoot.post(()->ink.pengfei.lvguo.ui.widget.ResumePrompt.afterHistoryReady(this,
-                    ()->mResumed && mCur==TAB_HOME && !isOverlayOpen() && !ink.pengfei.lvguo.care.RestMode.isResting()));
+        // 果多：启动不弹「继续观看」——首页第一行就是继续观看（老板 2026-11-26）
     }
 
     /** 首页首帧真正上屏时通知启动页；之前已出过画（进程还活着）时 onResume 直接放行。 */
