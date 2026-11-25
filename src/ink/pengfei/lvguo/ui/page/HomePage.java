@@ -507,8 +507,13 @@ public class HomePage extends Page {
 
     @Override public boolean onBack() {
         if (categoryMenu != null && categoryMenu.isShowing()) { categoryMenu.hide(); categoryChip.requestFocus(); return true; }
-        // 滚下去了：先回第一行；已在顶上交给 RootActivity 呼出右侧菜单
-        if (scroll != null && scroll.getScrollY() > dp(8)) { focusFirst(); return true; }
+        // 光标在下面选剧：先回到顶部导航「首页」；已经在顶部导航再按才是退出确认
+        View f = host.getWindow().getDecorView().findFocus();
+        if (f != null && column != null && isInside(column, f)) {
+            if (scroll != null) scroll.smoothScrollTo(0, 0);
+            host.focusTopNav();
+            return true;
+        }
         return false;
     }
 

@@ -554,6 +554,14 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
                 && remembered.getVisibility() == View.VISIBLE && remembered.isFocusable() ? remembered : null;
     }
 
+    /** 手机扫码输入：切到搜索页，把手机上的文字同步到搜索框（submit = 执行搜索）。 */
+    public void remoteSearchInput(String text, boolean submit) {
+        ink.pengfei.lvguo.remote.Pairing.dismiss();
+        if (mCur != TAB_SEARCH) { for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay(); switchTab(TAB_SEARCH, false); }
+        Page p = mPages[TAB_SEARCH];
+        if (p instanceof ink.pengfei.lvguo.ui.page.SearchPage) ((ink.pengfei.lvguo.ui.page.SearchPage) p).remoteInput(text, submit);
+    }
+
     public Page page(int index) {
         return mPages[index];
     }

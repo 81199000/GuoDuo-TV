@@ -355,6 +355,8 @@ dialog.alert::backdrop{background:rgba(0,0,0,.32)}
 .pad-keys button .i{width:24px;height:24px;color:var(--t1)}
 .pad-keys button:active{background:var(--fill)}
 .pad-hint{font-size:12px;line-height:18px;color:var(--t3);text-align:center;margin-top:16px}
+.tv-mirror-tip{display:flex;align-items:center;gap:8px;margin:4px 16px 6px;padding:10px 12px;border-radius:12px;background:rgba(237,59,69,.14);color:var(--t1);font-size:13px}
+.tv-mirror-tip .i{width:18px;height:18px;color:var(--accent);flex:none}
 .vol-row{display:flex;align-items:center;gap:10px;margin-top:22px;padding:8px;border-radius:20px;background:var(--fill-2)}
 .vol-btn{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;color:var(--t1);flex:none;touch-action:none}
 .vol-btn .i{width:24px;height:24px}
@@ -1484,9 +1486,14 @@ function BrowsePage(rankMode){
   let started=false;return {el,tab:rankMode?'rank':'browse',title,show(){if(!started){started=true;load()}}};
 }
 
-function SearchPage(){
+function SearchPage(route){
+  /* 电视「扫码输入」打开的：手机上打字同步到电视搜索框，搜索 / 点联想词电视也同步搜索 */
+  const mirror=!!(route&&route.tv);let mirrorT=0;
+  const toTv=(text,submit)=>{if(!mirror)return;clearTimeout(mirrorT);mirrorT=setTimeout(()=>api('/api/remote/input',{text,submit}).catch(()=>{}),submit?0:250)};
   const input=h('input',{type:'search',lang:'zh-CN',inputmode:'search',placeholder:'搜索短剧',enterkeyhint:'search',autocomplete:'off',maxlength:'100','aria-label':'搜索短剧'});
   const form=h('form',{class:'search-field',onsubmit:e=>{e.preventDefault();run(input.value)}},icon('search'),input);
+  if(mirror)input.addEventListener('input',()=>toTv(input.value,false));
+  const tvTip=mirror?h('div',{class:'tv-mirror-tip'},icon('tv'),h('span',{text:'正在给电视输入：这里打字，电视搜索框同步显示'})):null;
   const recent=h('div',{class:'recent'}),results=h('div');
   /* 空状态：最近搜索 + 大家在搜（热搜榜，带名次，可换一批）；输入时：实时联想 */
   const hot=h('div',{class:'hot-search loading'}),suggest=h('div',{class:'suggest',hidden:true});
@@ -1513,11 +1520,12 @@ function SearchPage(){
   }
   let q='';
   const feed=pagedGrid({fetch:(st,signal)=>api('/api/search?q='+encodeURIComponent(q)+'&page='+(st.offset||1),null,signal),empty:'没有找到相关短剧，换个关键词试试'});
-  const el=h('section',{class:'page'},h('header',{class:'navbar'},h('div',{class:'search-bar'},form),h('button',{class:'text-btn',text:'取消',onclick:()=>history.back()})),suggest,recent,hot,results);
+  const el=h('section',{class:'page'},h('header',{class:'navbar'},h('div',{class:'search-bar'},form),h('button',{class:'text-btn',text:'取消',onclick:()=>history.back()})),tvTip,suggest,recent,hot,results);
   const KEY='guoduo.recentSearch';
   const getRecent=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]').filter(x=>typeof x==='string').slice(0,12)}catch(_){return []}};
   function renderRecent(){const r=getRecent();recent.hidden=!!q||!r.length;recent.replaceChildren(h('div',{class:'recent-head'},h('h3',{text:'最近搜索'}),h('button',{text:'清除',onclick:()=>{try{localStorage.removeItem(KEY)}catch(_){}renderRecent()}})),h('div',{class:'chips'},r.map(t=>h('button',{class:'chip',text:t,onclick:()=>{input.value=t;run(t)}}))))}
   function run(v){
+    toTv((v||'').trim(),true);
     v=v.trim().slice(0,100);if(!v){toast('请输入剧名');return}q=v;input.blur();
     try{localStorage.setItem(KEY,JSON.stringify([v,...getRecent().filter(x=>x!==v)].slice(0,12)))}catch(_){}
     suggest.hidden=true;renderRecent();renderHot();results.replaceChildren(h('div',{class:'section-head',style:'padding-top:10px'},h('h2',{},'搜索结果',h('span',{class:'sub',text:'「'+v+'」'}))),feed.el);feed.reset();
@@ -2206,7 +2214,7 @@ function start(){
   Glass.watch(document.body);
   stack=[root('home')];present(stack[0]);
   /* 电视搜索页的二维码带 #search：扫码后直接进入搜索 */
-  if(location.hash==='#search'){history.replaceState(history.state,'',location.pathname+location.search);setTimeout(()=>navigate({page:'search'}),0)}
+  if(location.hash==='#search'){history.replaceState(history.state,'',location.pathname+location.search);setTimeout(()=>navigate({page:'search',tv:true}),0)}
   /* 电视「手机遥控」二维码带 #remote：扫码后直接是遥控器 */
   else if(location.hash==='#remote'){history.replaceState(history.state,'',location.pathname+location.search);setTimeout(()=>switchTab('remote'),0)}
   poll();setInterval(poll,1000);

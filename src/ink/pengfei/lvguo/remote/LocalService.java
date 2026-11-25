@@ -251,6 +251,18 @@ public final class LocalService extends Service {
                 play.putExtra(PlayerActivity.EXTRA_VID,selected.vid).putExtra(PlayerActivity.EXTRA_EPISODE_NO,selected.index);
                 play.putExtra("position_ms",position);
                 play.putExtra(PlayerActivity.EXTRA_COVER,body.optString("cover"));new Handler(Looper.getMainLooper()).post(()->{Pairing.dismiss();startActivity(play);});result.put("ok",true);
+            }else if("/api/remote/input".equals(path) && "POST".equals(method)){
+                final String text=body.optString("text","");final boolean submit=body.optBoolean("submit",false);
+                FutureTask<Boolean> task=new FutureTask<>(()->{
+                    ink.pengfei.lvguo.ui.RootActivity r=ink.pengfei.lvguo.ui.RootActivity.current();
+                    if(r==null||r.isFinishing())return false;
+                    if(App.topActivity()!=r){
+                        startActivity(new Intent(this,ink.pengfei.lvguo.ui.RootActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+                    }
+                    r.remoteSearchInput(text,submit);return true;
+                });
+                new Handler(Looper.getMainLooper()).post(task);
+                result.put("ok",task.get(3,TimeUnit.SECONDS));
             }else if("/api/remote/volume".equals(path)){
                 result=volumeState((android.media.AudioManager)getSystemService(AUDIO_SERVICE));
             }else if("/api/remote/key".equals(path) && "POST".equals(method)){

@@ -52,6 +52,8 @@ public final class HeroBanner extends FrameLayout {
     private StreamingSource source;
     private Runnable pendingPreview;
     private Series current;
+    private LinearLayout textCol;
+    private int retries;
 
     public HeroBanner(Context c, int heightPx) {
         super(c);
@@ -98,6 +100,7 @@ public final class HeroBanner extends FrameLayout {
         hint = Ui.text(c, "按 OK 进入详情", 12, 0x99FFFFFF, false);
         LinearLayout.LayoutParams hl = Ui.lp(-2, -2); hl.topMargin = Ui.dp(c, 14);
         text.addView(hint, hl);
+        textCol = text;
         LayoutParams textLp = new LayoutParams(-1, -1);
         textLp.leftMargin = Ui.dp(c, 48); textLp.rightMargin = posterW + Ui.dp(c, 48 + 36);
         addView(text, textLp);
@@ -232,8 +235,15 @@ public final class HeroBanner extends FrameLayout {
             });
             // 竖屏短剧 9:16 放进 3:4 的海报框：按宽铺满、上下居中裁掉一点（不拉伸）
             p.setOnVideoSizeChangedListener((mp, w, hh) -> { if (player == p && w > 0 && hh > 0) fitVideo(w, hh); });
+            retries = 0;
             p.setOnCompletionListener(mp -> { if (player == p) stopPreview(); });
-            p.setOnErrorListener((mp, w, e) -> { if (player == p) stopPreview(); return true; });
+            p.setOnErrorListener((mp, w, e) -> {
+                if (player != p) return true;
+                final Series s = current; final boolean again = retries++ < 1;
+                stopPreview();
+                if (again && s != null) { final int tk = token; handler.postDelayed(() -> { if (tk == token && s == current) startPreview(s, tk); }, 700); }
+                return true;
+            });
             p.setDataSource(src, mediaId);
             p.prepareAsync();   // 默认静音（Media3 起播先 0 音量）
             handler.postDelayed(() -> { if (player == p) { try { p.pause(); } catch (Exception ignored) { } } }, PREVIEW_MAX_MS);
@@ -243,13 +253,34 @@ public final class HeroBanner extends FrameLayout {
         }
     }
 
+    /**
+     * 横竖屏自适应：画框改成和视频一样的比例（竖屏短剧 = 窄高框，横屏 = 宽框），视频完整显示不裁；
+     * 高度不变，宽度最多占屏幕一半（再宽就按宽缩高）。左侧文字区跟着让位。
+     */
     private void fitVideo(int vw, int vh) {
-        float scale = Math.max(posterW / (float) vw, posterH / (float) vh);
-        int w = Math.round(vw * scale), hh = Math.round(vh * scale);
-        LayoutParams lp = (LayoutParams) video.getLayoutParams();
-        if (lp.width == w && lp.height == hh) return;
-        lp.width = w; lp.height = hh; lp.gravity = Gravity.CENTER;
-        video.setLayoutParams(lp);
+        int maxW = Math.round(getWidth() * .52f);
+        int h = posterH, w = Math.round(posterH * vw / (float) vh);
+        if (maxW > 0 && w > maxW) { w = maxW; h = Math.round(w * vh / (float) vw); }
+        resizeFrame(w, h, true);
+    }
+
+    private void resizeFrame(int w, int h, boolean animate) {
+        final LayoutParams lp = (LayoutParams) posterFrame.getLayoutParams();
+        final int fromW = lp.width, fromH = lp.height;
+        if (fromW == w && fromH == h) return;
+        final LayoutParams tl = (LayoutParams) textCol.getLayoutParams();
+        final int gap = Ui.dp(getContext(), 48 + 36);
+        if (!animate) { lp.width = w; lp.height = h; posterFrame.setLayoutParams(lp); tl.rightMargin = w + gap; textCol.setLayoutParams(tl); return; }
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(320);
+        a.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        a.addUpdateListener(v -> {
+            float f = v.getAnimatedFraction();
+            lp.width = Math.round(fromW + (w - fromW) * f); lp.height = Math.round(fromH + (h - fromH) * f);
+            posterFrame.setLayoutParams(lp);
+            tl.rightMargin = lp.width + gap; textCol.setLayoutParams(tl);
+        });
+        a.start();
     }
 
     public void stopPreview() {
@@ -258,6 +289,7 @@ public final class HeroBanner extends FrameLayout {
         poster.animate().cancel();
         poster.setAlpha(1f);
         releasePlayer();
+        if (posterFrame.getLayoutParams().width != posterW) resizeFrame(posterW, posterH, true);
     }
 
     private void releasePlayer() {

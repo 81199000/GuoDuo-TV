@@ -137,13 +137,11 @@ public class SearchPage extends Page {
         LinearLayout searchRow = Ui.row(ctx);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.addView(box, Ui.lp(0, -2, 1f));
-        TextView phone = Ui.action(ctx, "用手机输入", IconView.PHONE, false);
-        phone.setOnClickListener(v -> ink.pengfei.lvguo.remote.Pairing.showSearch(host));
-        LinearLayout.LayoutParams phLp = Ui.lp(-2, Ui.dp(ctx, 50)); phLp.leftMargin = Ui.dp(ctx, 14);
-        searchRow.addView(phone, phLp);
         LinearLayout.LayoutParams boxLp = Ui.lp(-1, -2);
         boxLp.topMargin = Ui.dp(ctx, 18);
+        boxLp.rightMargin = Ui.dp(ctx, QR_CARD_DP + 24);   // 右上角留给「扫码输入」二维码
         col.addView(searchRow, boxLp);
+        root.addView(buildQrCard(), qrLp());
 
 
         mInput.setOnFocusChangeListener((v, has) -> {
@@ -259,6 +257,58 @@ public class SearchPage extends Page {
         });
 
         return root;
+    }
+
+    // ------------------------------------------------------------ 扫码输入（直接显示在页面右上角，输入法弹出来也挡不住）
+
+    private static final int QR_CARD_DP = 132;
+    private android.widget.ImageView mQr;
+    private TextView mQrHint;
+
+    private FrameLayout.LayoutParams qrLp() {
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(ctx, QR_CARD_DP), -2, Gravity.TOP | Gravity.END);
+        lp.topMargin = Ui.dp(ctx, 22); lp.rightMargin = Ui.dp(ctx, 48);
+        return lp;
+    }
+
+    private View buildQrCard() {
+        LinearLayout card = Ui.column(ctx);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setBackground(Ui.round(ctx, Ui.SURFACE, 16));
+        Ui.padding(card, 10, 10, 10, 10);
+        FrameLayout box = new FrameLayout(ctx);
+        box.setBackground(Ui.round(ctx, 0xFFFFFFFF, 10));
+        mQr = new android.widget.ImageView(ctx);
+        int qr = Ui.dp(ctx, QR_CARD_DP - 32);
+        FrameLayout.LayoutParams ql = new FrameLayout.LayoutParams(qr, qr, Gravity.CENTER);
+        box.addView(mQr, ql);
+        card.addView(box, Ui.lp(Ui.dp(ctx, QR_CARD_DP - 20), Ui.dp(ctx, QR_CARD_DP - 20)));
+        mQrHint = Ui.text(ctx, "手机扫码输入", 12, Ui.TEXT_2, true);
+        mQrHint.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams hl = Ui.lp(-1, -2); hl.topMargin = Ui.dp(ctx, 8);
+        card.addView(mQrHint, hl);
+        TextView sub = Ui.text(ctx, "手机打字 · 电视同步", 10, Ui.TEXT_4, false);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sl = Ui.lp(-1, -2); sl.topMargin = Ui.dp(ctx, 2);
+        card.addView(sub, sl);
+        refreshQr(0);
+        return card;
+    }
+
+    private String mQrUrl;
+    private void refreshQr(int attempt) {
+        if (mQr == null) return;
+        try { host.startService(new android.content.Intent(host, ink.pengfei.lvguo.remote.LocalService.class)); } catch (Exception ignored) { }
+        String url = ink.pengfei.lvguo.remote.LocalService.address();
+        if (url == null) {
+            mQrHint.setText(attempt > 30 ? "电视没连网" : "正在开启…");
+            if (attempt < 60) mQr.postDelayed(() -> refreshQr(attempt + 1), 500);
+            return;
+        }
+        String text = url + "#search";
+        if (text.equals(mQrUrl)) return;
+        try { mQr.setImageBitmap(ink.pengfei.lvguo.remote.Pairing.qr(ctx, text, 360)); mQrUrl = text; mQrHint.setText("手机扫码输入"); }
+        catch (Exception e) { mQrHint.setText("二维码生成失败"); }
     }
 
     // ------------------------------------------------------------ 输入
@@ -393,6 +443,14 @@ public class SearchPage extends Page {
         mSuggest.setVisibility(View.VISIBLE);
         mHistoryHead.setVisibility(View.GONE); mHistoryRow.setVisibility(View.GONE);
         setHotVisible(false);
+    }
+
+    /** 手机「扫码输入」：手机上每打一个字，电视搜索框同步显示（带联想）；手机按搜索 = 电视也搜索。 */
+    public void remoteInput(String text, boolean submit) {
+        if (mInput == null) return;
+        String v = text == null ? "" : text;
+        if (submit) { doSearch(v); return; }
+        if (!v.equals(mInput.getText().toString())) { mInput.setText(v); mInput.setSelection(mInput.length()); }
     }
 
     private void doSearch(String q) {
@@ -536,6 +594,7 @@ public class SearchPage extends Page {
     @Override
     public void onShow() {
         loadHot();
+        refreshQr(0);
     }
 
     private void renderList(List<Series> list) {

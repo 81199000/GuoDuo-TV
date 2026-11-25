@@ -19,9 +19,27 @@ public final class Pairing {
     public static void dismiss(){Dialog dialog=active.get();if(dialog!=null)dialog.dismiss();active.clear();}
     public static void show(Activity host) { show(host, "手机遥控", "手机扫一扫，就是电视的遥控器", "#remote"); }
     /** 搜索页用：扫码后手机直接打开搜索页（hash = "#search"）。 */
-    public static void showSearch(Activity host) { show(host, "用手机输入", "手机扫码搜索，点选后在电视播放", "#search"); }
+    public static void showSearch(Activity host) { show(host, "扫码输入", "手机上打字，电视搜索框同步显示；点选剧集直接在电视播放", "#search"); }
 
     private static int dp(Context c,float v){return Ui.dp(c,v);}
+
+    /** 果多二维码（中间嵌图标，H 级纠错）。 */
+    public static Bitmap qr(Context c,String text,int px)throws WriterException{
+        Map<EncodeHintType,Object> hints=new EnumMap<>(EncodeHintType.class);
+        hints.put(EncodeHintType.MARGIN,0);
+        hints.put(EncodeHintType.ERROR_CORRECTION,com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.H);
+        BitMatrix matrix=new MultiFormatWriter().encode(text,BarcodeFormat.QR_CODE,px,px,hints);
+        int[] pixels=new int[px*px];for(int y=0;y<px;y++)for(int x=0;x<px;x++)pixels[y*px+x]=matrix.get(x,y)?0xFF111113:Color.WHITE;
+        Bitmap qr=Bitmap.createBitmap(px,px,Bitmap.Config.ARGB_8888);qr.setPixels(pixels,0,px,0,0,px,px);
+        Bitmap logo=BitmapFactory.decodeResource(c.getResources(),ink.pengfei.lvguo.R.drawable.app_icon);
+        if(logo!=null){
+            Canvas cv=new Canvas(qr);int s=(int)(px*.22f),pad=(int)(px*.02f),o=(px-s)/2;
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(Color.WHITE);
+            cv.drawRoundRect(new RectF(o-pad,o-pad,o+s+pad,o+s+pad),s*.28f,s*.28f,p);
+            cv.drawBitmap(logo,null,new Rect(o,o,o+s,o+s),new Paint(Paint.FILTER_BITMAP_FLAG|Paint.ANTI_ALIAS_FLAG));
+        }
+        return qr;
+    }
 
     public static void show(Activity host, String titleText, String hintText, String hash) {
         dismiss();
@@ -81,21 +99,7 @@ public final class Pairing {
             if(url==null){if(++attempts<40)handler.postDelayed(this,250);else waiting.setText("电视没连网\n请先连接 Wi-Fi");return;}
             codeBox.removeAllViews();
             try {
-                Map<EncodeHintType,Object> hints=new EnumMap<>(EncodeHintType.class);
-                hints.put(EncodeHintType.MARGIN,0);
-                hints.put(EncodeHintType.ERROR_CORRECTION,com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.H);   // 中间嵌图标要高纠错
-                int px=480;
-                BitMatrix matrix=new MultiFormatWriter().encode(url+hash,BarcodeFormat.QR_CODE,px,px,hints);
-                int[] pixels=new int[px*px];for(int y=0;y<px;y++)for(int x=0;x<px;x++)pixels[y*px+x]=matrix.get(x,y)?0xFF111113:Color.WHITE;
-                Bitmap qr=Bitmap.createBitmap(px,px,Bitmap.Config.ARGB_8888);qr.setPixels(pixels,0,px,0,0,px,px);   // 可写位图，下面要在中间画图标
-                // 中间嵌果多图标（白色圆角底，占 22%，H 级纠错下照样能扫）
-                Bitmap logo=BitmapFactory.decodeResource(host.getResources(),ink.pengfei.lvguo.R.drawable.app_icon);
-                if(logo!=null){
-                    Canvas c=new Canvas(qr);int s=(int)(px*.22f),pad=(int)(px*.02f),o=(px-s)/2;
-                    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(Color.WHITE);
-                    c.drawRoundRect(new RectF(o-pad,o-pad,o+s+pad,o+s+pad),s*.28f,s*.28f,p);
-                    c.drawBitmap(logo,null,new Rect(o,o,o+s,o+s),new Paint(Paint.FILTER_BITMAP_FLAG|Paint.ANTI_ALIAS_FLAG));
-                }
+                Bitmap qr=qr(host,url+hash,480);
                 ImageView view=new ImageView(host);view.setImageBitmap(qr);
                 codeBox.addView(view,new FrameLayout.LayoutParams(qrSize,qrSize,Gravity.CENTER));
                 address.setText(url.split("\\?",2)[0].replace("http://",""));

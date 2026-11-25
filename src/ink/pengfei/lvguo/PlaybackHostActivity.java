@@ -625,8 +625,15 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
      * 网络与片源错误先在后台刷新模型、轮换匿名播放身份并重连同一集；
      * 解码错误逐步降低清晰度。只有这些恢复手段都耗尽后才展示错误页。
      */
+    /** 推荐在后台（首页 / 发现…）时解码器被首页预告借走而出错：先不重启（否则两边来回抢，预告播一秒就没了），回到推荐再从原位置恢复。 */
+    private boolean parkedError;private int parkedPosition;
     private void fallback(int seq,Exception cause){
         if(seq!=sequence || destroyed || failed)return;
+        if(isEmbeddedPlaybackHost() && !embeddedActive){
+            if(!parkedError){parkedError=true;parkedPosition=restartPosition();}
+            android.util.Log.i("TVPlayback","Parked background error until feed is shown: "+cause);
+            return;
+        }
         ink.pengfei.lvguo.media.PlaybackError error=ink.pengfei.lvguo.media.PlaybackError.classify(this,cause,networkSuspect());
         ink.pengfei.lvguo.media.PlaybackDiagnostics.event("recovery","rung="+rung+" kind="+error.kind+" "+cause);
         android.util.Log.w("TVPlayback","Recovery rung="+rung+" kind="+error.kind,cause);
@@ -2879,11 +2886,14 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         embeddedActive=true;
         ink.pengfei.lvguo.remote.PlaybackControl.attach(this);
         setFeedMask(true);
+        if(parkedError){parkedError=false;paused=!resumeAfterPause;restartEpisode(parkedPosition,"正在缓冲…",0);}
         resumePlayback();
     }
     protected final void hideEmbeddedPlayback(){
         if(feedFullscreen)setFeedFullscreen(false);
         embeddedActive=false;pausePlayback();
+        // 离开推荐就把解码器让出来（电视硬解只有一路，首页预告要用）；回到推荐时按「后台出错」流程从原位置恢复
+        if(player!=null && prepared && !failed && !ended){parkedPosition=restartPosition();parkedError=true;releasePlayer();firstFrame=false;}
         setFeedMask(true);
         pendingSlideDir=0;cancelSlideTransition();clearOutgoingFrame();hideIncomingMask(true);
         hideSwitchCover(true);
