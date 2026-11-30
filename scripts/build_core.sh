@@ -9,7 +9,9 @@ PIN="$ROOT/core/LVGUO_CORE_COMMIT"
 REV="${1:-$(cat "$PIN")}"
 SRC="${LVGUO_CORE_SRC:-${TMPDIR:-/tmp}/lvguo-core-src}"
 [[ -d "$SRC/.git" ]] || git clone -q https://github.com/Amor5207/lvguo-core "$SRC"
-git -C "$SRC" fetch -q origin && git -C "$SRC" checkout -q "$REV"
+git -C "$SRC" fetch -q origin && git -C "$SRC" checkout -q -f "$REV" && git -C "$SRC" clean -fdq core/src
+# 果多自己的核心补丁（如：电视系统 DNS 慢时改用快速 DNS）
+for p in "$ROOT"/core/patches/*.patch; do [[ -f "$p" ]] && git -C "$SRC" apply "$p"; done
 NDK="${ANDROID_NDK_HOME:-$(ls -d "${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}"/ndk/* | sort -V | tail -1)}"
 TC="$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin | head -1)"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TC/aarch64-linux-android23-clang" CC_aarch64_linux_android="$TC/aarch64-linux-android23-clang" AR_aarch64_linux_android="$TC/llvm-ar"
