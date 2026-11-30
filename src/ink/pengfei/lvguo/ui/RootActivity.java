@@ -76,6 +76,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     private Runnable mRestoreOverlayPosition;
     private android.app.Dialog mExitDialog;
     private boolean startupFrameDrawn;
+    private boolean loginPromptChecked;
 
     // ------------------------------------------------------------ 生命周期
 
@@ -89,23 +90,19 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Ui.BG));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         applyImmersive();
-        // 必须登录才能看：未登录直接去登录页，不构建首页
-        if(toLoginIfNeeded())return;
         ink.pengfei.lvguo.net.Session.listen(sessionWatcher);
         if(ink.pengfei.lvguo.App.prefs().getBoolean("usage_consent",false))enterApplication();
         else ink.pengfei.lvguo.ui.widget.UsageConsent.show(this,this::enterApplication);
     }
 
-    // 会话变化（退出登录 / 续期失败）：回到登录页
-    private final Runnable sessionWatcher=()->runOnUiThread(this::toLoginIfNeeded);
-
-    /** 未登录则跳登录页并结束首页；返回是否已跳转。 */
-    private boolean toLoginIfNeeded(){
-        if(ink.pengfei.lvguo.net.Session.loggedIn()||isFinishing())return !ink.pengfei.lvguo.net.Session.loggedIn();
-        startActivity(new android.content.Intent(this,LoginActivity.class));
-        finish();
-        return true;
-    }
+    // 会话变化（退出登录 / 续期失败）：原地刷新当前页，不强制踢回登录页
+    private final Runnable sessionWatcher=()->runOnUiThread(()->{
+        if(isFinishing() || isDestroyed())return;
+        if(mCur>=0 && mCur<mPages.length && mPages[mCur]!=null)mPages[mCur].onShow();
+        if(!ink.pengfei.lvguo.net.Session.loggedIn() && ink.pengfei.lvguo.net.Session.wasExpired()){
+            toast("登录已过期，当前以游客模式继续观看");
+        }
+    });
 
     private void enterApplication(){
         if(isFinishing() || isDestroyed() || mRoot!=null)return;
@@ -120,6 +117,21 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mPages[TAB_HOME].focusFirst();
         reportStartupDrawn();
         // 果多：启动不弹「继续观看」——首页第一行就是继续观看
+        maybeShowLoginPrompt();
+    }
+
+    private void maybeShowLoginPrompt(){
+        if(loginPromptChecked || mRoot==null || isFinishing() || isDestroyed())return;
+        if(ink.pengfei.lvguo.net.Session.loggedIn() || ink.pengfei.lvguo.care.RestMode.isResting())return;
+        if(!ink.pengfei.lvguo.App.prefs().getBoolean("usage_consent",false))return;
+        loginPromptChecked=true;
+        mRoot.post(()->{
+            if(mResumed && !isFinishing() && !ink.pengfei.lvguo.net.Session.loggedIn() && !ink.pengfei.lvguo.care.RestMode.isResting()){
+                ink.pengfei.lvguo.ui.widget.LoginPrompt.showIfFirstVisit(this,()->{
+                    if(mCur==TAB_HOME && mPages[TAB_HOME]!=null)mPages[TAB_HOME].focusFirst();
+                });
+            }
+        });
     }
 
     /** 首页首帧真正上屏时通知启动页；之前已出过画（进程还活着）时 onResume 直接放行。 */
@@ -151,12 +163,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
     @Override protected void onResume(){
         super.onResume();
+        Ui.enforceLandscape(this);
         mResumed=true;
         if(ink.pengfei.lvguo.care.RestMode.enforce(this))return;
         if(startupFrameDrawn)StartupGate.drawn();
-        if(toLoginIfNeeded())return;
         try{startService(new Intent(this,ink.pengfei.lvguo.remote.LocalService.class));}catch(IllegalStateException ignored){}
         restWatch.run();
+        maybeShowLoginPrompt();
         // 播放器会把全局调色板强制成深色；返回后恢复 App 选定的主题，后续新建的视图才一致。
         Ui.applyTheme(this);
         for (NavItem it : mNavItems) paintNav(it, it.index == navIndex(mCur));
@@ -165,9 +178,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             ink.pengfei.lvguo.net.LibrarySync.keepAliveIfStale();
             ink.pengfei.lvguo.net.LibrarySync.pull();
         }
-        // 检查更新：打开首页立即在后台发起检查（不阻塞首帧），有新版本立刻弹窗提示
+        // 检查更新：打开首页同时检查安装包升级与单文件 Core 热更新（均在后台执行，不阻塞首帧）
         try{getWindow().getDecorView().post(()->{
-            try{if(!isFinishing()&&!ink.pengfei.lvguo.care.RestMode.isResting())ink.pengfei.lvguo.update.UpdateManager.onHomeResume(this);}catch(Throwable ignored){}
+            try{
+                if(!isFinishing()&&!ink.pengfei.lvguo.care.RestMode.isResting()){
+                    ink.pengfei.lvguo.update.UpdateManager.onHomeResume(this);
+                }
+            }catch(Throwable ignored){}
         });}catch(Throwable ignored){}
     }
 

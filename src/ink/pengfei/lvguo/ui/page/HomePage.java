@@ -470,7 +470,11 @@ public class HomePage extends Page {
             intent.putExtra(ink.pengfei.lvguo.PlayerActivity.EXTRA_VID, item.vid);
             intent.putExtra(ink.pengfei.lvguo.PlayerActivity.EXTRA_EPISODE_NO, item.lastEpisode);
         }
-        intent.putExtra("position_ms", item.positionMs);
+        int pos = item.positionMs;
+        if (item.durationMs > 0 && pos >= item.durationMs - 1500) pos = 0;   // 已看完的从头播
+        intent.putExtra("position_ms", pos);
+        // 电视硬解只有一路：先把推荐流占着的解码器让出来
+        if (host instanceof ink.pengfei.lvguo.PlaybackHostActivity) ((ink.pengfei.lvguo.PlaybackHostActivity) host).releaseForExternalPlayback();
         host.startActivity(intent);
     }
 

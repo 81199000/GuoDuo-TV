@@ -5,8 +5,7 @@ import android.os.Build;
 import java.util.Locale;
 
 /**
- * 构造与红果 APK 一致的 app / Android / TTNet User-Agent。
- * 版本号固定为 74132，与 {@link ink.pengfei.lvguo.App#UA} 保持一致（取流与图片请求共用）。
+ * 提供与红果上游兼容的默认图片与媒体 User-Agent 字符串。
  */
 public final class RedFruitUserAgent {
     private static final String VERSION_CODE = "74132";

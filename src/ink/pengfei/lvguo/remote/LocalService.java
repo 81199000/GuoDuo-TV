@@ -250,7 +250,7 @@ public final class LocalService extends Service {
                 play.putExtra(PlayerActivity.EXTRA_SERIES,id).putExtra(PlayerActivity.EXTRA_TITLE,detail.title).putExtra(PlayerActivity.EXTRA_INDEX,index);
                 play.putExtra(PlayerActivity.EXTRA_VID,selected.vid).putExtra(PlayerActivity.EXTRA_EPISODE_NO,selected.index);
                 play.putExtra("position_ms",position);
-                play.putExtra(PlayerActivity.EXTRA_COVER,body.optString("cover"));new Handler(Looper.getMainLooper()).post(()->{Pairing.dismiss();startActivity(play);});result.put("ok",true);
+                play.putExtra(PlayerActivity.EXTRA_COVER,body.optString("cover"));new Handler(Looper.getMainLooper()).post(()->{Pairing.dismiss();ink.pengfei.lvguo.remote.PlaybackControl.releaseForExternalPlayback();startActivity(play);});result.put("ok",true);
             }else if("/api/remote/input".equals(path) && "POST".equals(method)){
                 final String text=body.optString("text","");final boolean submit=body.optBoolean("submit",false);
                 FutureTask<Boolean> task=new FutureTask<>(()->{

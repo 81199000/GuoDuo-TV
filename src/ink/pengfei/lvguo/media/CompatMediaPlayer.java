@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.source.MediaSource;
 public final class CompatMediaPlayer extends MediaPlayer {
     private final ExoPlayer backend;
     private boolean ready, released, pendingSeek, frameSeen, frameNotified;
+    private long initialPositionMs;
     private SurfaceHolder holder;
     private OnPreparedListener preparedListener;
     private OnCompletionListener completionListener;
@@ -39,6 +40,9 @@ public final class CompatMediaPlayer extends MediaPlayer {
     private int lagWindowDropped, lateReports;
     private static final long LAG_WINDOW_MS=10_000L, LAG_NOTIFY_COOLDOWN_MS=30_000L, LATE_FRAME_OFFSET_US=80_000L;
     private static final int LAG_DROP_LIMIT=20;
+    /** 进程中仍存活的播放器数量：用于诊断「解码器是不是被旧实例占着」。 */
+    private static final java.util.concurrent.atomic.AtomicInteger LIVE=new java.util.concurrent.atomic.AtomicInteger();
+    public static int liveCount(){return LIVE.get();}
 
     public interface EpisodeTransitionListener {
         void onTransition(String mediaId, int oldPositionMs, boolean completed);
@@ -50,6 +54,7 @@ public final class CompatMediaPlayer extends MediaPlayer {
     }
 
     public CompatMediaPlayer(Context context) {
+        LIVE.incrementAndGet();
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(context)
                 .setEnableDecoderFallback(true)
                 .setMediaCodecSelector((mime, secure, tunneling) -> {
@@ -107,10 +112,11 @@ public final class CompatMediaPlayer extends MediaPlayer {
                 if(state!=Player.STATE_READY)resetLagWindow();
                 android.util.Log.i("TVPlayback","Compatibility state="+state+" buffered="+backend.getBufferedPosition());
                 if(state==Player.STATE_READY){
+                    boolean wasReady=ready;
                     if(!ready){ready=true;if(preparedListener!=null)preparedListener.onPrepared(CompatMediaPlayer.this);}
                     else info(MEDIA_INFO_BUFFERING_END);
                     notifyFrame();
-                    if(pendingSeek)seekFinished();
+                    if(wasReady && pendingSeek)seekFinished();
                     if(bufferListener!=null)bufferListener.onBufferingUpdate(CompatMediaPlayer.this,backend.getBufferedPercentage());
                 }else if(state==Player.STATE_BUFFERING && ready)info(MEDIA_INFO_BUFFERING_START);
                 else if(state==Player.STATE_ENDED && completionListener!=null)completionListener.onCompletion(CompatMediaPlayer.this);
@@ -197,14 +203,14 @@ public final class CompatMediaPlayer extends MediaPlayer {
      *  起播位置仍由调用方在 onPrepared 里 seek（下一集传 0 即从头开始，不会重放上一集）。 */
     public void replaceSource(MediaDataSource source,String mediaId){
         if(released)return;
-        ready=false;pendingSeek=false;frameSeen=false;frameNotified=false;resetLagWindow();
+        initialPositionMs=0;ready=false;pendingSeek=false;frameSeen=false;frameNotified=false;resetLagWindow();
         backend.setVolume(0f);
         backend.setMediaSource(sourceFor(source,mediaId));
         backend.prepare();
     }
     public void replaceSource(String path,String mediaId){
         if(released)return;
-        ready=false;pendingSeek=false;frameSeen=false;frameNotified=false;resetLagWindow();
+        initialPositionMs=0;ready=false;pendingSeek=false;frameSeen=false;frameNotified=false;resetLagWindow();
         backend.setVolume(0f);
         MediaItem item=new MediaItem.Builder().setUri(Uri.fromFile(new File(path))).setMediaId(mediaId).build();
         backend.setMediaItem(item);
@@ -236,7 +242,12 @@ public final class CompatMediaPlayer extends MediaPlayer {
     }
     @Override public void setDisplay(SurfaceHolder surface){holder=surface;backend.setVideoSurfaceHolder(surface);}
     @Override public void setScreenOnWhilePlaying(boolean enabled){if(holder!=null)holder.setKeepScreenOn(enabled);}
-    @Override public void prepareAsync(){resetLagWindow();backend.setVolume(0f);backend.prepare();backend.play();}
+    public void setInitialPosition(long ms){initialPositionMs=Math.max(0L,ms);}
+    @Override public void prepareAsync(){
+        resetLagWindow();backend.setVolume(0f);
+        if(initialPositionMs>0){backend.seekTo(initialPositionMs);initialPositionMs=0;}
+        backend.prepare();backend.play();
+    }
     @Override public void start(){backend.play();}
     @Override public void pause(){backend.pause();}
     @Override public void stop(){backend.stop();}
@@ -256,5 +267,5 @@ public final class CompatMediaPlayer extends MediaPlayer {
     @Override public void setPlaybackParams(PlaybackParams params){backend.setPlaybackParameters(new PlaybackParameters(params.getSpeed(),params.getPitch()));}
     @Override public PlaybackParams getPlaybackParams(){PlaybackParameters p=backend.getPlaybackParameters();return new PlaybackParams().setSpeed(p.speed).setPitch(p.pitch);}
     @Override public void reset(){if(!released){backend.stop();backend.clearMediaItems();ready=false;pendingSeek=false;frameSeen=false;frameNotified=false;}}
-    @Override public void release(){if(released)return;released=true;if(holder!=null)holder.setKeepScreenOn(false);backend.release();super.release();}
+    @Override public void release(){if(released)return;released=true;LIVE.decrementAndGet();if(holder!=null)holder.setKeepScreenOn(false);try{backend.release();}catch(Throwable ignored){}try{super.release();}catch(Throwable ignored){}}
 }

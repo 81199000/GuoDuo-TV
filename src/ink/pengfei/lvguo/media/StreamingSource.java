@@ -3,8 +3,6 @@ package ink.pengfei.lvguo.media;
 import android.media.MediaDataSource;
 import ink.pengfei.lvguo.App;
 import ink.pengfei.lvguo.net.RedFruitUserAgent;
-import ink.pengfei.lvguo.crypto.Mp4Decryptor;
-import ink.pengfei.lvguo.crypto.Spade;
 import ink.pengfei.lvguo.model.Gear;
 import java.io.*;
 import java.net.*;
@@ -32,7 +30,6 @@ public final class StreamingSource extends MediaDataSource {
             new ArrayBlockingQueue<Runnable>(6),r->{Thread t=new Thread(r,"VideoReadAhead");t.setPriority(Thread.MIN_PRIORITY);t.setDaemon(true);return t;});
     private static final ThreadPoolExecutor CLOSER=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,
             new ArrayBlockingQueue<Runnable>(32),r->{Thread t=new Thread(r,"VideoConnectionClose");t.setDaemon(true);return t;});
-    private Mp4Decryptor.RangeDecryptor decryptor;
     private byte[] timingHeader;
     private long timingOffset;
     private final LinkedHashMap<Long,byte[]> blocks=new LinkedHashMap<Long,byte[]>(20,.75f,true) {
@@ -45,9 +42,7 @@ public final class StreamingSource extends MediaDataSource {
         try {
         block(0);
         if(size<=0) throw new IOException("视频长度不可用");
-        if(g.encrypted || android.os.Build.VERSION.SDK_INT<=28) {
-            byte[] secret=g.encrypted?Spade.spadeToKey(g.spadeA):null;
-            if(g.encrypted && secret==null) throw new IOException("视频密钥不可用");
+        if(android.os.Build.VERSION.SDK_INT<=28) {
             long at=0; boolean found=false;
             for(int n=0;n<64 && at+8<=size;n++) {
                 byte[] h=new byte[16]; int count=readRaw(at,h,0,(int)Math.min(16,size-at));
@@ -60,17 +55,15 @@ public final class StreamingSource extends MediaDataSource {
                     if(box>8*1024*1024)throw new IOException("视频索引过大");
                     byte[] metadata=new byte[(int)box];
                     if(readRaw(at,metadata,0,metadata.length)!=metadata.length)throw new EOFException();
-                    if(android.os.Build.VERSION.SDK_INT<=28 && Mp4Timing.normalize(metadata)){
+                    if(Mp4Timing.normalize(metadata)){
                         timingHeader=metadata;timingOffset=at;
                         android.util.Log.i("TVPlayback","Normalized legacy MP4 movie clock");
                     }
-                    if(g.encrypted)decryptor=new Mp4Decryptor.RangeDecryptor(metadata,at,secret);
                     found=true;break;
                 }
                 at+=box;
             }
             if(!found)throw new IOException("未找到视频索引");
-            // Constructor reads raw metadata. Convert its retained blocks once before publishing.
             for(Map.Entry<Long,byte[]> entry:blocks.entrySet())decrypt(entry.getKey(),entry.getValue());
         }
         }catch(Exception error){close();throw error;}
@@ -94,11 +87,7 @@ public final class StreamingSource extends MediaDataSource {
         if(closed || Thread.currentThread().isInterrupted())throw new InterruptedIOException("视频读取已取消");
     }
     private void decrypt(long number,byte[] data)throws IOException {
-        if(decryptor!=null){long start=System.nanoTime();try{decryptor.apply(number*BLOCK,data,0,data.length);}
-        catch(Exception e){throw new IOException("视频解密失败",e);}
-        finally{cryptoNanos.addAndGet(System.nanoTime()-start);}}
-        // Encrypted sources already include the normalized clock in their rebuilt header.
-        if(decryptor==null && timingHeader!=null){
+        if(timingHeader!=null){
             long pos=number*BLOCK,left=Math.max(pos,timingOffset),right=Math.min(pos+data.length,timingOffset+timingHeader.length);
             if(left<right)System.arraycopy(timingHeader,(int)(left-timingOffset),data,(int)(left-pos),(int)(right-left));
         }

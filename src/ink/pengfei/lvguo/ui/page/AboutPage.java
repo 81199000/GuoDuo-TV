@@ -17,7 +17,7 @@ import ink.pengfei.lvguo.ui.widget.RoundFrame;
  * 发现新版本时这里出现唯一的「更新」按钮（签名模块类更新只在这里提示，不弹首页弹窗）。
  */
 public class AboutPage extends Page {
-    public static final String GITHUB = "https://github.com/Amor5207/lvguo-tv";
+    public static final String GITHUB = "https://github.com/Amor5207/lvguo-core";
     private View updateAction;
 
     @Override protected View build() {
@@ -45,7 +45,9 @@ public class AboutPage extends Page {
         left.addView(name, nl);
         String v = "";
         try { v = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception ignored) { }
-        TextView ver = Ui.text(ctx, "版本号 " + v, 14, Ui.TEXT_3, false);
+        String cv = ink.pengfei.lvguo.core.CoreBridge.version();
+        if (cv.startsWith("v") || cv.startsWith("V")) cv = cv.substring(1);
+        TextView ver = Ui.text(ctx, "版本号 " + v + " · Core " + cv, 14, Ui.TEXT_3, false);
         LinearLayout.LayoutParams vl = Ui.lp(-2, -2); vl.topMargin = Ui.dp(ctx, 6);
         left.addView(ver, vl);
         String next = ink.pengfei.lvguo.update.UpdateManager.availableVersion();
@@ -69,7 +71,7 @@ public class AboutPage extends Page {
         gh.addView(qrFrame, Ui.lp(Ui.dp(ctx, 86), Ui.dp(ctx, 86)));
         LinearLayout ghText = Ui.column(ctx);
         ghText.addView(Ui.text(ctx, "开源地址", 14, Ui.TEXT, true));
-        TextView url = Ui.text(ctx, "github.com/Amor5207/lvguo-tv", 13, Ui.ACCENT_TEXT, false);
+        TextView url = Ui.text(ctx, "github.com/Amor5207/lvguo-core", 13, Ui.ACCENT_TEXT, false);
         LinearLayout.LayoutParams ul = Ui.lp(-2, -2); ul.topMargin = Ui.dp(ctx, 5);
         ghText.addView(url, ul);
         TextView scan = Ui.text(ctx, "手机扫码打开，欢迎反馈问题", 12, Ui.TEXT_3, false);
@@ -79,7 +81,8 @@ public class AboutPage extends Page {
         gh.addView(ghText, gtl);
         LinearLayout.LayoutParams ghl = Ui.lp(-2, -2); ghl.topMargin = Ui.dp(ctx, 26);
         left.addView(gh, ghl);
-        panes.addView(left, Ui.lp(Ui.dp(ctx, 340), -2));
+        int leftW = Math.min(Ui.dp(ctx, 340), (int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.36f));
+        panes.addView(left, Ui.lp(leftW, -2));
 
         // 右：免责声明（纯文本，一屏放下）
         LinearLayout right = Ui.column(ctx);

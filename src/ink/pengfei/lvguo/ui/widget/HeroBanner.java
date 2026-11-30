@@ -23,7 +23,7 @@ import ink.pengfei.lvguo.media.StreamingSource;
 import ink.pengfei.lvguo.media.VideoDecoderSupport;
 import ink.pengfei.lvguo.model.Gear;
 import ink.pengfei.lvguo.model.Series;
-import ink.pengfei.lvguo.net.LvguoApi;
+
 import ink.pengfei.lvguo.net.Repo;
 import ink.pengfei.lvguo.ui.Ui;
 
@@ -201,7 +201,7 @@ public final class HeroBanner extends FrameLayout {
                     vid = d.episodes.get(0).vid;
                 }
                 if (my != token) return;
-                List<Gear> gears = VideoDecoderSupport.compatible(Repo.play(vid, LvguoApi.DEVICE_LEVEL_H265));
+                List<Gear> gears = VideoDecoderSupport.compatible(Repo.play(vid, Repo.DEVICE_LEVEL_H265));
                 // 预告画面小：挑 ≤540P 的档，省流量也快
                 Gear g = Repo.pickGear(gears, "540p", 540);
                 if (g == null) g = Repo.pickGear(gears, null, 720);

@@ -70,7 +70,10 @@ public final class ResumePrompt {
         intent.putExtra("index", it.episodeIndex);
         if (it.vid != null) intent.putExtra(ink.pengfei.lvguo.PlayerActivity.EXTRA_VID, it.vid);
         intent.putExtra(ink.pengfei.lvguo.PlayerActivity.EXTRA_EPISODE_NO, it.lastEpisode);
-        intent.putExtra("position_ms", it.positionMs);
+        int pos = it.positionMs;
+        if (it.durationMs > 0 && pos >= it.durationMs - 1500) pos = 0;
+        intent.putExtra("position_ms", pos);
+        if (host instanceof ink.pengfei.lvguo.PlaybackHostActivity) ((ink.pengfei.lvguo.PlaybackHostActivity) host).releaseForExternalPlayback();
         host.startActivity(intent);
     }
 

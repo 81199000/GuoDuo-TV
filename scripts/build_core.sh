@@ -1,0 +1,23 @@
+#!/bin/bash
+# 从绿果上游 lvguo-core 交叉编译安卓核心库到 jniLibs/（arm64-v8a + armeabi-v7a）
+#   scripts/build_core.sh            用 core/LVGUO_CORE_COMMIT 里记录的提交
+#   scripts/build_core.sh <commit>   换到指定提交并更新记录
+# 依赖：rustup target aarch64-linux-android armv7-linux-androideabi；Android NDK（ANDROID_NDK_HOME 或 SDK 下 ndk/）
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PIN="$ROOT/core/LVGUO_CORE_COMMIT"
+REV="${1:-$(cat "$PIN")}"
+SRC="${LVGUO_CORE_SRC:-${TMPDIR:-/tmp}/lvguo-core-src}"
+[[ -d "$SRC/.git" ]] || git clone -q https://github.com/Amor5207/lvguo-core "$SRC"
+git -C "$SRC" fetch -q origin && git -C "$SRC" checkout -q "$REV"
+NDK="${ANDROID_NDK_HOME:-$(ls -d "${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}"/ndk/* | sort -V | tail -1)}"
+TC="$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin | head -1)"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TC/aarch64-linux-android23-clang" CC_aarch64_linux_android="$TC/aarch64-linux-android23-clang" AR_aarch64_linux_android="$TC/llvm-ar"
+export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TC/armv7a-linux-androideabi23-clang" CC_armv7_linux_androideabi="$TC/armv7a-linux-androideabi23-clang" AR_armv7_linux_androideabi="$TC/llvm-ar"
+for pair in aarch64-linux-android:arm64-v8a armv7-linux-androideabi:armeabi-v7a; do
+  T="${pair%%:*}"; ABI="${pair##*:}"
+  (cd "$SRC" && cargo build -q -p lvguo-core --release --target "$T")
+  mkdir -p "$ROOT/jniLibs/$ABI" && cp "$SRC/target/$T/release/liblvguo_core.so" "$ROOT/jniLibs/$ABI/"
+done
+git -C "$SRC" rev-parse HEAD > "$PIN"
+echo "✅ lvguo-core $(grep -m1 '^version' "$SRC/core/Cargo.toml" | cut -d'"' -f2) @ $(cut -c1-7 "$PIN") → jniLibs/"

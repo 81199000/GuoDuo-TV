@@ -75,8 +75,6 @@ assets/play.key
 **/testdata/
 /tools/test_*.py
 
-# Signed built-in TV playback module; required for offline startup.
-!/assets/playback/module.dex
 
 # 发版脚本生成的更新清单（线上在 dl.oneduo.app）
 docs/tv/

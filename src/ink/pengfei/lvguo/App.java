@@ -59,9 +59,7 @@ public final class App extends Application {
         iid = deviceId;
         cdid = deviceId;
         ink.pengfei.lvguo.media.PlaybackCompatibility.initialize();
-        ink.pengfei.lvguo.net.PlaybackConfig.init(this);
-        ink.pengfei.lvguo.net.TVPlaybackModule.init(this);
-        ink.pengfei.lvguo.net.DeviceIdentity.init();
+        ink.pengfei.lvguo.core.CoreBridge.init(this);
         ink.pengfei.lvguo.net.LibrarySync.init();
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(android.app.Activity a) { sTop = new java.lang.ref.WeakReference<>(a); }

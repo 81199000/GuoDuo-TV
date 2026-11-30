@@ -62,6 +62,8 @@ with zipfile.ZipFile(b/'base.apk') as src,zipfile.ZipFile(b/'unsigned.apk','w') 
     if upper.startswith('META-INF/') and any(word in upper for word in ['LICENSE','NOTICE','COPYING']) and not item.is_dir():
      out.writestr('assets/third_party/dependency-'+str(n)+'/'+item.filename,dependency.read(item))
  for dex in (b/'dexout').glob('classes*.dex'):out.write(dex,dex.name,compress_type=zipfile.ZIP_DEFLATED)
+ # 绿果 Core（Rust 单文件核心：签名/取流/解密/弹幕），由 scripts/build_core.sh 从 lvguo-core 交叉编译
+ for so in sorted((root/'jniLibs').glob('*/liblvguo_core.so')):out.write(so,'lib/'+so.parent.name+'/'+so.name,compress_type=zipfile.ZIP_DEFLATED)
 run(executable(bt,'zipalign'),'-f','-P','16','4',b/'unsigned.apk',b/'aligned.apk')
 run(executable(jdk,'java'),'-jar',bt/'lib'/'apksigner.jar','sign','--ks',keystore,'--ks-pass','env:LVGUO_STORE_PASSWORD','--key-pass','env:LVGUO_KEY_PASSWORD','--ks-key-alias',os.environ.get('LVGUO_KEY_ALIAS','androiddebugkey'),'--out',b/'lvguo.apk',b/'aligned.apk')
 for name in output_names:
