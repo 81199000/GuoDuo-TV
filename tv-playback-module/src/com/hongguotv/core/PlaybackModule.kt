@@ -34,7 +34,7 @@ class PlaybackModule {
             val conn = u.openConnection() as HttpURLConnection
             conn.connectTimeout = 3000
             conn.readTimeout = 3000
-            conn.setRequestProperty("User-Agent", "com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; Build/V417IR;tt-ok/3.12.13.20)")
+            conn.setRequestProperty("User-Agent", VendorConstants.PLAYER_UA)
             try {
                 if (conn.responseCode == 200) {
                     conn.inputStream.use { it.readBytes() }
@@ -85,7 +85,7 @@ class PlaybackModule {
         )
         val signed = signer.signPlayback("https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/video_tab/multi_video_model/v1/", params, null, now)
         val headers = JSONObject(signed.headers)
-        headers.put("User-Agent", "com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)")
+        headers.put("User-Agent", VendorConstants.PLAYER_UA)
         headers.put("Accept", "application/json")
         return JSONObject().put("url", signed.url).put("headers", headers).toString()
     }
@@ -125,7 +125,7 @@ class PlaybackModule {
         if (egdi.isNotEmpty()) params["klink_egdi"] = egdi
         val signed = signer.signPlayback(endpoint, params, gz, now)
         val headers = JSONObject(signed.headers)
-        headers.put("User-Agent", "com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; Build/V417IR;tt-ok/3.12.13.20)")
+        headers.put("User-Agent", VendorConstants.PLAYER_UA)
         headers.put("Accept", "application/json")
         headers.put("Content-Encoding", "gzip")
         return JSONObject()
