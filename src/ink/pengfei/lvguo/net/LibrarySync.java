@@ -92,6 +92,8 @@ public final class LibrarySync implements Store.Sync {
             }
             ok = true;
         } catch (Throwable ignored) {}
+        // 云端历史 / 收藏写回本地后通知可见页面重画（首页「继续观看」靠这个刷新）
+        Store.notifyChanged();
 
         List<HistoryReady> waiters;
         synchronized (LibrarySync.class) {
