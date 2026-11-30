@@ -220,6 +220,7 @@ GuoDuo TV 是非官方客户端，与红果短剧 / 字节跳动、西饭、河�
 GuoDuo TV 基于以下上游项目修改，感谢原作者：
 
 - **基础工程**：[Amor5207/lvguo-tv](https://github.com/Amor5207/lvguo-tv)（绿果 TV，GPL-3.0）。电视端播放、账号、手机遥控服务、网页版沿用它的实现，界面、交互和品牌已重做。
+- **播放核心**：[Amor5207/lvguo-core](https://github.com/Amor5207/lvguo-core)（绿果核心，GPL-3.0）。签名、取流、解密、弹幕都由它的 Rust 核心完成（`jniLibs/` 里的 `liblvguo_core.so`）；上游提交见 `core/LVGUO_CORE_COMMIT`，本地改动见 `core/patches/`，编译脚本 `scripts/build_core.sh`。
 - **签名与登录参考**：[aston314/hongguo-tv](https://github.com/aston314/hongguo-tv)（请求签名与手机号登录）、[N3urda/hongguoTV](https://github.com/N3urda/hongguoTV)（播放 V5 签名）。
 - **西饭 / 河马片源**：照姊妹项目 [GuoDuo](https://github.com/81199000/GuoDuo) 的 `core/upstream/xifan.js`、`hema.js` 移植。
 
