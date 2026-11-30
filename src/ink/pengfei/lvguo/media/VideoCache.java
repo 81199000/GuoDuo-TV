@@ -3,8 +3,6 @@ package ink.pengfei.lvguo.media;
 import android.content.Context;
 import ink.pengfei.lvguo.App;
 import ink.pengfei.lvguo.net.RedFruitUserAgent;
-import ink.pengfei.lvguo.crypto.Mp4Decryptor;
-import ink.pengfei.lvguo.crypto.Spade;
 import ink.pengfei.lvguo.model.Gear;
 import ink.pengfei.lvguo.net.Repo;
 import java.io.*;
@@ -109,12 +107,7 @@ public final class VideoCache {
                 }
                 if (downloadError != null) throw downloadError;
                 if(tmp.length()<1024)throw new IOException("视频下载不完整");
-                if(gear.encrypted){
-                    if(gear.spadeA==null)throw new IOException("视频缺少解密密钥");
-                    byte[] secret=Spade.spadeToKey(gear.spadeA);
-                    if(secret==null)throw new IOException("视频密钥不可用");
-                    Mp4Decryptor.decryptFile(tmp,secret);
-                }
+                // 解密流已由 liblvguo_core.so 本地流媒体服务完成
                 if(android.os.Build.VERSION.SDK_INT<=28)Mp4Timing.normalizeFile(tmp);
                 File result = new File(key);
                 if (!tmp.renameTo(result)) throw new IOException("视频缓存写入失败");

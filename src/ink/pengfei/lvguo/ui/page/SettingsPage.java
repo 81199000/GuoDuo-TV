@@ -258,24 +258,31 @@ public class SettingsPage extends Page {
                             String cookie = Session.cookieHeader();
             App.io().execute(() -> ink.pengfei.lvguo.net.Account.logoutRemote(cookie));
                             Session.logout();
-                            host.startActivity(new android.content.Intent(host, ink.pengfei.lvguo.ui.LoginActivity.class));
-                            host.finish();
+                            host.toast("已退出登录");
+                            refreshRows();
                         })), row);
         }));
         // 账号不放在设置里：退出在「我的」页右上角
 
-        Section about = new Section("about", "关于", IconView.INFO, null);
+        Section about = new Section("about", "关于", IconView.INFO, "管理应用与 Core 更新");
         String v = ""; try { v = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception ignored) {}
         final String version = v.split("-")[0];
-        about.items.add(new Item("update", "检查更新", ink.pengfei.lvguo.update.UpdateManager::statusLabel, row -> {
+        about.items.add(new Item("core_channel", "更新渠道", ink.pengfei.lvguo.core.CoreUpdateManager::modeLabel, row -> {
+            String[] labels = {"官方默认", "关闭自动更新"};
+            String[] modes = {"default", "disabled"};
+            int cur = "disabled".equals(ink.pengfei.lvguo.core.CoreUpdateManager.currentMode()) ? 1 : 0;
+            TvDialog.choose(host, "更新渠道", "控制应用与 Core 更新方式", labels, cur, row, idx ->
+                    ink.pengfei.lvguo.core.CoreUpdateManager.setChannel(host, modes[idx], "", this::refreshRows));
+        }));
+        about.items.add(new Item("update", "软件更新", ink.pengfei.lvguo.update.UpdateManager::statusLabel, row -> {
             ink.pengfei.lvguo.update.UpdateManager.onItemClick(host);
             row.postDelayed(this::refreshRows, 1500);
         }));
+        about.items.add(new Item("core_update", "Core 更新", ink.pengfei.lvguo.core.CoreUpdateManager::statusLabel, row -> {
+            ink.pengfei.lvguo.core.CoreUpdateManager.onItemClick(host);
+            row.postDelayed(this::refreshRows, 1500);
+        }));
         about.items.add(new Item("about", "关于软件", () -> version, row -> host.openList(new AboutPage())));
-        about.items.add(new Item("module", "播放模块", () -> {
-            int r = ink.pengfei.lvguo.net.TVPlaybackModule.revision();
-            return r > 0 ? "r" + r : "内置";
-        }, null));
         sections.add(about);
     }
 

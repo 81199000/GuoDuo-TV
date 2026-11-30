@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="ink.pengfei.lvguo" android:versionCode="2008" android:versionName="2.0.8">
+    package="ink.pengfei.lvguo" android:versionCode="2100" android:versionName="2.1.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -15,6 +15,7 @@
     <application
         android:name=".App"
         android:allowBackup="false"
+        android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher_final_hd"
         android:roundIcon="@mipmap/ic_launcher_final_hd"
         android:banner="@drawable/tv_banner"
@@ -24,9 +25,6 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
 
-        <meta-data android:name="SS_VERSION_CODE" android:value="7.4.1.32" />
-        <meta-data android:name="SS_VERSION_NAME" android:value="74132" />
-        <meta-data android:name="UPDATE_VERSION_CODE" android:value="74132" />
         <meta-data android:name="lvguo.update.channel" android:value="${updateChannel}" />
 
         <service android:name=".remote.LocalService" android:exported="false" />
@@ -47,7 +45,7 @@
             android:icon="@mipmap/ic_launcher_final_hd"
             android:banner="@drawable/tv_banner"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode"
-            android:screenOrientation="landscape">
+            android:screenOrientation="sensorLandscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
@@ -61,7 +59,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="landscape">
+            android:screenOrientation="sensorLandscape">
 
         </activity>
 
@@ -71,14 +69,14 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="landscape" />
+            android:screenOrientation="sensorLandscape" />
 
         <activity
             android:name=".care.RestActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode"
             android:exported="false"
             android:launchMode="singleTask"
-            android:screenOrientation="landscape"
+            android:screenOrientation="sensorLandscape"
             android:theme="@style/PlayerTheme" />
 
         <activity
@@ -86,7 +84,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode"
             android:exported="false"
             android:launchMode="singleTask"
-            android:screenOrientation="landscape"
+            android:screenOrientation="sensorLandscape"
             android:theme="@style/PlayerTheme" />
     </application>
 </manifest>

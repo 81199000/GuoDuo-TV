@@ -61,6 +61,7 @@ public final class UpdateManager {
     /** 首页恢复时调用：每次冷启动立即检查；同一次进程内按间隔节流；有后台下好的新版本则提示安装。绝不抛异常。 */
     public static void onHomeResume(Activity host) {
         try {
+            if ("disabled".equals(ink.pengfei.lvguo.core.CoreUpdateManager.currentMode())) return;
             resumePendingInstall(host);
             if (state == State.READY) { promptReadyOnce(host); return; }
             if (state == State.DOWNLOADING || checking) return;
@@ -275,7 +276,9 @@ public final class UpdateManager {
             MAIN.removeCallbacks(tick[0]);
             if (dlg[0] != null) dlg[0].dismiss();
             UpdateRelaunchReceiver.arm(host);   // 安装完成后自动重新打开
-            UpdateInstaller.install(host, f);
+            if (!UpdateInstaller.install(host, f)) {
+                toast(host, "无法调起系统安装器，请重新下载或使用 U 盘安装");
+            }
         };
         dlg[0] = new UpdateDialog(host, "即将安装 " + ver, countdownText(INSTALL_COUNTDOWN), true,
                 () -> { if (!cancelled[0]) { cancelled[0] = true; MAIN.removeCallbacks(tick[0]); } },

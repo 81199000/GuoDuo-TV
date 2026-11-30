@@ -23,7 +23,7 @@ public final class PlaybackWarmup {
                     int epIdx=0;
                     ink.pengfei.lvguo.store.Store.Item watched=ink.pengfei.lvguo.store.Store.watched(id);
                     if(watched!=null && watched.episodeIndex>=0 && watched.episodeIndex<detail.episodes.size())epIdx=watched.episodeIndex;
-                    Repo.play(detail.episodes.get(epIdx).vid,LvguoApi.DEVICE_LEVEL_H265);
+                    Repo.play(detail.episodes.get(epIdx).vid,Repo.DEVICE_LEVEL_H265);
                 }
                 last=id;
             }catch(Exception ignored){}
