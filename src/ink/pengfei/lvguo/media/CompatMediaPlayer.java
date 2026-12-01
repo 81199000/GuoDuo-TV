@@ -126,7 +126,7 @@ public final class CompatMediaPlayer extends MediaPlayer {
                     frameSeen=true;
                     PlaybackDiagnostics.event("compat_video_first_frame","elapsedRealtimeMs="+android.os.SystemClock.elapsedRealtime()+" positionMs="+backend.getCurrentPosition());
                 }
-                android.util.Log.i("TVPlayback","Compatibility rendered frame ready="+ready);notifyFrame();
+                android.util.Log.i("TVPlayback","Compatibility rendered frame ready="+ready);ink.pengfei.lvguo.PlaybackHostActivity.swLog("decoder renderedFirstFrame size="+backend.getVideoSize().width+"x"+backend.getVideoSize().height);notifyFrame();
             }
             @Override public void onVideoSizeChanged(VideoSize size){if(sizeListener!=null)sizeListener.onVideoSizeChanged(CompatMediaPlayer.this,size.width,size.height);}
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){

@@ -143,5 +143,20 @@ public final class AmbientLight extends FrameLayout {
         if (getAlpha() < 1f) animate().alpha(1f).setDuration(220).start();
     }
 
+    /** 换剧揭幕时直接用新画面的小图把光铺好（不渐入、不等下一次取帧），和画面同一帧出现。 */
+    public void seed(Bitmap small) {
+        if (!running || small == null) return;
+        try {
+            Bitmap copy = small.copy(Bitmap.Config.ARGB_8888, true);
+            ImageView in = showA ? a : b, out = showA ? b : a;
+            showA = !showA;
+            android.graphics.drawable.BitmapDrawable d = new android.graphics.drawable.BitmapDrawable(getResources(), soften(copy));
+            d.setFilterBitmap(true);
+            in.setImageDrawable(d);
+            in.bringToFront(); dim.bringToFront();
+            in.animate().cancel(); out.animate().cancel(); animate().cancel();
+            in.setAlpha(1f); out.setAlpha(0f); setAlpha(1f); setVisibility(VISIBLE);
+        } catch (Throwable ignored) { }
+    }
     @Override protected void onDetachedFromWindow() { running = false; ui.removeCallbacks(tick); super.onDetachedFromWindow(); }
 }

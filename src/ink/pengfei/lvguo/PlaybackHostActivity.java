@@ -190,6 +190,12 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         ambient=new ink.pengfei.lvguo.ui.widget.AmbientLight(this);ambient.attach(surface);
         root.addView(ambient,new FrameLayout.LayoutParams(-1,-1));
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        // 换剧幕布：盖住视频层和环境光，换源 / 改尺寸都在幕后完成
+        curtain=new android.widget.ImageView(this);
+        curtain.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        curtain.setVisibility(View.GONE);
+        curtain.setFocusable(false);
+        root.addView(curtain,new FrameLayout.LayoutParams(-1,-1));
         danmaku=new ink.pengfei.lvguo.ui.widget.DanmakuView(this);
         root.addView(danmaku,new FrameLayout.LayoutParams(-1,-1));
 
@@ -1057,7 +1063,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 media=(ink.pengfei.lvguo.media.CompatMediaPlayer)player;
                 try{media.setDisplay(surface.getHolder());}catch(IllegalStateException ignored){}
             }else{
-                releasePlayer();
+                sw("releasePlayer+create reusePlayer="+reusePlayer);releasePlayer();
                 media=new ink.pengfei.lvguo.media.CompatMediaPlayer(this);player=media;usingMedia3=true;
                 ink.pengfei.lvguo.media.PlaybackDiagnostics.event("player_create","live="+ink.pengfei.lvguo.media.CompatMediaPlayer.liveCount());
                 ink.pengfei.lvguo.media.PlaybackDiagnostics.source(activeGear,"Media3 hardware-only video rung="+rung);
@@ -1073,13 +1079,13 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 else media.replaceSource(source.getAbsolutePath(),mediaId);
                 stream=incoming;
                 if(previous!=null && previous!=incoming)previous.close();
-                android.util.Log.i("TVPlayback","Seamless replace -> index="+index+" vid="+mediaId);
+                android.util.Log.i("TVPlayback","Seamless replace -> index="+index+" vid="+mediaId);sw("replaceSource gear="+(activeGear==null?"-":activeGear.width+"x"+activeGear.height));
             }else{
                 stream=incoming;
                 if(incoming!=null)media.setDataSource(incoming,mediaId);
                 else media.setDataSource(source.getAbsolutePath(),mediaId);
                 if(restorePosition>0)media.setInitialPosition(restorePosition);
-                media.prepareAsync();
+                media.prepareAsync();sw("NEW PLAYER prepareAsync (not seamless)");
             }
             ink.pengfei.lvguo.media.PlaybackDiagnostics.event("av_sync_mode","media3_audio_renderer_clock");
             ui.postDelayed(()->{if(seq==sequence && player==media && !prepared && !destroyed)fallback(seq,new java.io.IOException("加载超时，请检查网络"));},20000);
@@ -1088,7 +1094,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
 
     /** 装一次监听器即可（播放器保活复用）。监听器按当前 sequence / player / mediaId 校验，不捕获旧 seq。 */
     private void configurePlayer(final ink.pengfei.lvguo.media.CompatMediaPlayer media){
-        media.setOnVideoSizeChangedListener((mp,w,h)->{ if(player==media && !destroyed) fitVideoSize(w,h); });
+        media.setOnVideoSizeChangedListener((mp,w,h)->{ sw("decoder videoSize "+w+"x"+h);if(player==media && !destroyed) fitVideoSize(w,h); });
         media.setOnCompletionListener(mp->{ if(player==mp && !destroyed) onEpisodeComplete(); });
         // Media3 的掉帧回调在其内部播放线程触发，所有状态判断与重启都投递回 UI 线程。
         media.setPerformanceListener((dropped,window,offsetUs)->{
@@ -1254,6 +1260,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             seekNative(media,startupPosition);
             return;
         }
+        sw("videoReady reason="+reason+" cover="+(switchCover!=null&&switchCover.getVisibility()==View.VISIBLE)+" mask="+(incomingMask!=null&&incomingMask.getVisibility()==View.VISIBLE)+" outgoing="+(outgoingFrame!=null&&outgoingFrame.getVisibility()==View.VISIBLE));
+        if(curtainUp){final int ct=curtainToken;final long since=android.os.SystemClock.elapsedRealtime();ui.post(()->revealWhenVisible(ct,since));}
         firstFrame=true;buffering=false;feedErrors=0;decodeBusyRetries=0;media.setVolume(1f,1f);setLoading(false,null);hideEpisodeCard();paintFeedActions();
         // 取消延时封面（或淡出已展示的封面）；若还在推拉滑入中则淡出黑遮罩直接露出新剧视频
         int slideDir=pendingSlideDir;pendingSlideDir=0;
@@ -1346,6 +1354,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     /** 设置页改了环境光档位后调用。 */
     public void applyAmbient(){if(ambient!=null)ambient.applyLevel();}
     private void fitVideoSize(int vw,int vh) {
+        sw("fitVideoSize "+vw+"x"+vh);
         if(vw<=0 || vh<=0 || surface==null) return;
         int sw=root.getWidth(),sh=root.getHeight();
         if(sw<=0 || sh<=0) return;
@@ -1356,6 +1365,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         ViewGroup.LayoutParams current=surface.getLayoutParams();
         if(current instanceof FrameLayout.LayoutParams && current.width==width && current.height==height
                 && ((FrameLayout.LayoutParams)current).gravity==Gravity.CENTER) return;
+        sw("surface relayout -> "+width+"x"+height+" letterboxed="+letterboxed);
         surface.setLayoutParams(new FrameLayout.LayoutParams(width,height,Gravity.CENTER));
     }
     private final Runnable tick=new Runnable() {
@@ -2345,6 +2355,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(message!=null)loadingText.setText(message);
         if(show&&!loadingRequested)loadingStartedAt=android.os.SystemClock.elapsedRealtime();
         loadingRequested=show;ui.removeCallbacks(delayedLoading);ui.removeCallbacks(loadingTick);
+        if(show)sw("setLoading show "+message);
         if(!show)loading.setVisibility(View.GONE);
         else if(failed || loading.getVisibility()==View.VISIBLE)delayedLoading.run();
         else if(foreground)ui.postDelayed(delayedLoading,Math.max(0,1000-(android.os.SystemClock.elapsedRealtime()-loadingStartedAt)));
@@ -2584,6 +2595,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(feedMode && feedIndex>=0 && feedIndex+1<feedList.size() && error.kind!=ink.pengfei.lvguo.media.PlaybackError.Kind.OFFLINE && error.kind!=ink.pengfei.lvguo.media.PlaybackError.Kind.NETWORK && feedErrors++<2){
             notice("无法播放，已换下一部");feedShow(feedIndex+1,1);return;
         }
+        lowerCurtain(null,false);
         waitingForNetwork=false;profileRefreshInFlight=false;
         errorPosition=restartPosition();
         failed=true;shownError=error;releasePlayer();
@@ -2679,15 +2691,15 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         resumeAfterPause=false;refreshPauseState();scheduleHide();
     }
     @Override public void surfaceCreated(SurfaceHolder holder) {
-        surfaceReady=true;
+        surfaceReady=true;sw("surfaceCreated");
         ink.pengfei.lvguo.media.PlaybackDiagnostics.event("surface_created","player="+(player!=null));
         if(pendingFile!=null || pendingStream!=null) attachPending();
         else if(player!=null) try { player.setDisplay(holder); } catch(IllegalStateException ignored) { }
         resumeAfterSurfaceReady();
     }
-    @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height) { attachPending(); }
+    @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height) { sw("surfaceChanged "+width+"x"+height);attachPending(); }
     @Override public void surfaceDestroyed(SurfaceHolder holder) {
-        surfaceReady=false;
+        surfaceReady=false;sw("surfaceDestroyed");
         ink.pengfei.lvguo.media.PlaybackDiagnostics.event("surface_destroyed","player="+(player!=null));
         if(player!=null) {
             boolean shouldResume=foreground && !paused && !commentsOpen && !ended && !failed;
@@ -2730,6 +2742,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     private void pausePlayback(){
         if(ambient!=null)ambient.stop();
+        lowerCurtain(null,false);
         if(!foreground)return;
         ui.removeCallbacks(careTick);
         savePlaybackPosition();
@@ -2778,6 +2791,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     });
 
     @Override protected void onDestroy() {
+        ui.removeCallbacks(curtainSafety);
         ink.pengfei.lvguo.media.PlaybackDiagnostics.event("playback_destroy","embedded="+isEmbeddedPlaybackHost());
         ink.pengfei.lvguo.net.Session.unlisten(sessionWatcher);
         savePlaybackPosition();
@@ -2865,6 +2879,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     private final Runnable delayedSwitchCover=()->{
         if(destroyed || !foreground || firstFrame || failed || switchCover==null)return;
+        sw("switchCover SHOW (delayed)");
         if(pendingSwitchCover!=null && !pendingSwitchCover.isEmpty())
             ink.pengfei.lvguo.img.ImageLoader.load(pendingSwitchCover,switchCover,1080,1080);
         else switchCover.setImageDrawable(null);
@@ -2897,6 +2912,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         ui.removeCallbacks(delayedSwitchCover);
         pendingSwitchCover=null;
         if(switchCover==null || switchCover.getVisibility()!=View.VISIBLE)return;
+        sw("switchCover HIDE immediate="+immediate);
         switchCover.animate().cancel();
         if(immediate){switchCover.setVisibility(View.GONE);switchCover.setAlpha(1f);}
         else switchCover.animate().alpha(0f).setDuration(220).withEndAction(()->switchCover.setVisibility(View.GONE)).start();
@@ -3107,8 +3123,13 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         });
     }
     /** 换到推荐流里的第 target 部；dir>0 新封面自下而上滑入，dir<0 自上而下。 */
+    /** 换剧调试日志：adb logcat -s GDSW，时间是距本次换剧按键的毫秒数。 */
+    static long swT0=android.os.SystemClock.elapsedRealtime();
+    public static void swLog(String s){sw(s);}
+    static void sw(String s){android.util.Log.i("GDSW",(android.os.SystemClock.elapsedRealtime()-swT0)+"ms "+s);}
     private void feedShow(int target,int dir){
         if(!feedMode)return;
+        swT0=android.os.SystemClock.elapsedRealtime();sw("feedShow target="+target+" dir="+dir+" surface="+(surface==null?"-":surface.getWidth()+"x"+surface.getHeight())+" letterboxed="+letterboxed);
         if(dir!=0)hideChrome();
         if(target<0){notice("已经是第一部");return;}
         if(target>=feedList.size()){
@@ -3129,10 +3150,98 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             intent.putExtra(EXTRA_INDEX,seen.episodeIndex).putExtra("position_ms",(int)seen.positionMs);
             if(seen.vid!=null && !seen.vid.isEmpty())intent.putExtra(EXTRA_VID,seen.vid).putExtra(EXTRA_EPISODE_NO,seen.lastEpisode);
         }
-        ++feedSwitchToken;
+        final int token=++feedSwitchToken;
         cancelSlideTransition();
         clearOutgoingFrame();
-        beginFeedPlayback(intent,next.cover,dir);
+        if(dir!=0 && firstFrame)raiseCurtain(()->{if(token==feedSwitchToken && !destroyed)beginFeedPlayback(intent,next.cover,dir);});
+        else beginFeedPlayback(intent,next.cover,dir);
+    }
+
+    // ------------------------------------------------------------ 换剧幕布
+    // 换剧时视频层会先按接口尺寸改一次、再被解码器报的旧剧尺寸拉回去、再改成新尺寸，
+    // 中间还有一两百毫秒没有画面；横竖屏互换时环境光跟着开、关、开 = 闪。
+    // 做法：换剧前把整屏（环境光 + 视频）拍成一张图盖上，换源和改尺寸都在幕后做；
+    // 新剧真的有画面、尺寸也到位了，先把环境光直接铺好，再把幕布淡出。
+    private android.widget.ImageView curtain;
+    private android.graphics.Bitmap curtainBitmap;
+    private boolean curtainUp;
+    private int curtainToken;
+    private static final long CURTAIN_MAX_MS=6000, REVEAL_WAIT_MS=900;
+    private final Runnable curtainSafety=()->{sw("curtain safety drop");lowerCurtain(null,false);};
+    private void raiseCurtain(final Runnable then){
+        if(curtainUp){++curtainToken;ui.removeCallbacks(curtainSafety);ui.postDelayed(curtainSafety,CURTAIN_MAX_MS);then.run();return;}   // 连按：幕布继续盖着，作废上一部的揭幕
+        if(curtain==null || android.os.Build.VERSION.SDK_INT<24 || surface==null || root.getWidth()<=0
+                || surface.getWidth()<=0 || !surface.getHolder().getSurface().isValid()){then.run();return;}
+        final int token=++curtainToken;
+        final boolean[] started={false};
+        final Runnable go=()->{if(started[0])return;started[0]=true;then.run();};
+        Api24.copySurface(surface,ui,bmp->{
+            if(started[0] || token!=curtainToken || destroyed){if(bmp!=null)bmp.recycle();return;}
+            if(bmp!=null){showCurtain(bmp);bmp.recycle();}
+            sw("curtain raised ok="+(bmp!=null));
+            go.run();
+        });
+        ui.postDelayed(go,150);
+    }
+    private void showCurtain(android.graphics.Bitmap video){
+        int w=root.getWidth(),h=root.getHeight();
+        if(curtainBitmap==null || curtainBitmap.getWidth()!=w || curtainBitmap.getHeight()!=h){
+            curtain.setImageDrawable(null);
+            if(curtainBitmap!=null)curtainBitmap.recycle();
+            curtainBitmap=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+        }
+        android.graphics.Canvas c=new android.graphics.Canvas(curtainBitmap);
+        c.drawColor(Color.BLACK);
+        if(ambient!=null && ambient.getVisibility()==View.VISIBLE && ambient.getAlpha()>0f){
+            int save=c.saveLayerAlpha(0,0,w,h,Math.round(ambient.getAlpha()*255));
+            c.translate(ambient.getLeft(),ambient.getTop());ambient.draw(c);c.restoreToCount(save);
+        }
+        android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        c.drawBitmap(video,null,new android.graphics.Rect(surface.getLeft(),surface.getTop(),surface.getLeft()+surface.getWidth(),surface.getTop()+surface.getHeight()),p);
+        curtain.animate().cancel();
+        curtain.setImageBitmap(curtainBitmap);curtain.invalidate();
+        curtain.setAlpha(1f);curtain.setVisibility(View.VISIBLE);
+        curtainUp=true;
+        ui.removeCallbacks(curtainSafety);ui.postDelayed(curtainSafety,CURTAIN_MAX_MS);
+    }
+    /** 新剧首帧回调后：等视频层真的出图、尺寸到位再揭幕（回调早于上屏时会黑一下）。 */
+    private void revealWhenVisible(final int token,final long since){
+        if(!curtainUp || token!=curtainToken || destroyed)return;
+        long waited=android.os.SystemClock.elapsedRealtime()-since;
+        if(waited>REVEAL_WAIT_MS){sw("curtain reveal timeout");lowerCurtain(null,true);return;}
+        int vw=0,vh=0;
+        try{if(player!=null){vw=player.getVideoWidth();vh=player.getVideoHeight();}}catch(Throwable ignored){}
+        int expect=vw>0 && vh>0 && root.getHeight()>0?Math.round(vw*((float)root.getHeight()/vh)):-1;
+        if(expect<=0 || Math.abs(surface.getWidth()-expect)>2 || !surface.getHolder().getSurface().isValid()){
+            ui.postDelayed(()->revealWhenVisible(token,since),40);return;
+        }
+        int sh=Math.max(8,Math.round(32f*surface.getHeight()/Math.max(1,surface.getWidth())));
+        final android.graphics.Bitmap small=android.graphics.Bitmap.createBitmap(32,sh,android.graphics.Bitmap.Config.ARGB_8888);
+        try{
+            android.view.PixelCopy.request(surface,small,result->{
+                if(!curtainUp || token!=curtainToken || destroyed){small.recycle();return;}
+                if(result==android.view.PixelCopy.SUCCESS && hasPicture(small)){
+                    sw("curtain reveal after "+(android.os.SystemClock.elapsedRealtime()-since)+"ms surface="+surface.getWidth()+"x"+surface.getHeight());
+                    lowerCurtain(small,true);small.recycle();
+                }else{small.recycle();ui.postDelayed(()->revealWhenVisible(token,since),40);}
+            },ui);
+        }catch(Throwable error){small.recycle();lowerCurtain(null,true);}
+    }
+    private static boolean hasPicture(android.graphics.Bitmap b){
+        int w=b.getWidth(),h=b.getHeight();int[] px=new int[w*h];b.getPixels(px,0,w,0,0,w,h);
+        int lit=0;
+        for(int c:px)if(((c>>16)&255)>18 || ((c>>8)&255)>18 || (c&255)>18)lit++;
+        return lit*20>=px.length;   // 至少 5% 的点有亮度
+    }
+    private void lowerCurtain(android.graphics.Bitmap seed,boolean fade){
+        ui.removeCallbacks(curtainSafety);
+        ++curtainToken;
+        if(curtain==null || !curtainUp)return;
+        curtainUp=false;
+        if(seed!=null && letterboxed && ambient!=null)ambient.seed(seed);
+        curtain.animate().cancel();
+        if(!fade){curtain.setVisibility(View.GONE);curtain.setAlpha(1f);return;}
+        curtain.animate().alpha(0f).setDuration(180).withEndAction(()->{if(!curtainUp){curtain.setVisibility(View.GONE);curtain.setAlpha(1f);}}).start();
     }
     private void beginFeedPlayback(android.content.Intent intent,String cover,int dir){
         // 换剧和全集里换集一样：不滑动、不盖黑遮罩和封面，播放器保活整源替换，
