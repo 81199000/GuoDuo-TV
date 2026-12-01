@@ -1263,7 +1263,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         }else{
             hideSwitchCover(true);
             hideIncomingMask(false);
-            if(slideDir!=0 && switchAnimator==null)startSlideTransition(surface,slideDir);
+            if(slideDir!=0 && switchAnimator==null)clearOutgoingFrame();
         }
         refreshPauseState();   // 首帧出来后解除弹幕暂停（之前一直停在屏幕外，看起来像「没有弹幕」）
         final int workedRung=rung;
@@ -2317,7 +2317,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     /** 返回键：先关浮层（弹幕设置 / 选集 / 右侧玻璃菜单），没有浮层就回首页。菜单只由菜单键呼出。 */
     private void handleBack(){
         if((feedMode || feedReturn) && !overlayOpen()){
-            if(isEmbeddedPlaybackHost()){exitEmbeddedToNavigation();return;}
+            // 主界面里的推荐：顶部导航在推荐页是藏起来的，交还焦点会被立刻送回推荐（原地打转），直接回首页
+            if(isEmbeddedPlaybackHost()){if(chromeVisible){hideChrome();return;}playbackGoHome();return;}
             if(chromeVisible){hideChrome();return;}
             focusPlaybackNavigation();return;
         }
@@ -2830,6 +2831,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(incomingMask!=null)incomingMask.setTranslationY(0f);
         if(switchCover!=null)switchCover.setTranslationY(0f);
     }
+    private static final int SLIDE_MS=260;
     private void startSlideTransition(final View incoming,final int dir){
         if(dir==0 || root==null || root.getHeight()<=0 || incoming==null){clearOutgoingFrame();return;}
         cancelSlideTransition();
@@ -2839,7 +2841,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         incoming.setTranslationY(dir>0?h:-h);
         if(moveMask)incomingMask.setTranslationY(dir>0?h:-h);
         android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0f,1f);
-        anim.setDuration(260);
+        anim.setDuration(SLIDE_MS);
         anim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
         anim.addUpdateListener(a->{
             float f=(Float)a.getAnimatedValue();
@@ -3154,13 +3156,27 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     private void beginFeedPlayback(android.content.Intent intent,String cover,int dir){
         pendingSlideDir=dir;
-        showSwitchCover(cover);
-        if(dir!=0 && incomingMask!=null && (switchCover==null || switchCover.getVisibility()!=View.VISIBLE)){
-            incomingMask.animate().cancel();
-            incomingMask.setAlpha(1f);
-            incomingMask.setVisibility(View.VISIBLE);
-            startSlideTransition(surface,dir);
-        }
+        if(dir!=0 && switchCover!=null && switchCover.getVisibility()!=View.VISIBLE){
+            // 画面层（SurfaceView）不跟着滑：老电视上它的位置和界面不同步，滑动时一帧黑一帧画面地闪。
+            // 改成新剧封面（已预取）滑进来盖住画面，首帧出来后淡出。
+            ui.removeCallbacks(delayedSwitchCover);
+            pendingSwitchCover=cover;
+            switchCover.animate().cancel();
+            switchCover.setAlpha(1f);
+            switchCover.setVisibility(View.VISIBLE);
+            if(cover!=null && !cover.isEmpty())ink.pengfei.lvguo.img.ImageLoader.load(cover,switchCover,1080,1080);
+            else switchCover.setImageDrawable(null);
+            hideIncomingMask(true);
+            startSlideTransition(switchCover,dir);
+            // 封面完全盖住之后再换片源：换源瞬间画面层会清黑，滑入途中换就会从缝里露黑
+            final int token=feedSwitchToken;
+            ui.postDelayed(()->{
+                if(destroyed || token!=feedSwitchToken)return;
+                feedSwitching=true;changePlaybackIntent(intent);
+                feedShownKey="";refreshFeedInfo();
+            },SLIDE_MS+20);
+            return;
+        }else showSwitchCover(cover);
         feedSwitching=true;changePlaybackIntent(intent);
         feedShownKey="";refreshFeedInfo();
     }
