@@ -2317,7 +2317,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     /** 返回键：先关浮层（弹幕设置 / 选集 / 右侧玻璃菜单），没有浮层就回首页。菜单只由菜单键呼出。 */
     private void handleBack(){
         if((feedMode || feedReturn) && !overlayOpen()){
-            if(isEmbeddedPlaybackHost()){exitEmbeddedToNavigation();return;}
+            // 主界面里的推荐：顶部导航在推荐页是藏着的，把焦点交还导航会立刻被送回推荐（原地打转），直接回首页
+            if(isEmbeddedPlaybackHost()){if(chromeVisible){hideChrome();return;}playbackGoHome();return;}
             if(chromeVisible){hideChrome();return;}
             focusPlaybackNavigation();return;
         }
@@ -3128,39 +3129,19 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             intent.putExtra(EXTRA_INDEX,seen.episodeIndex).putExtra("position_ms",(int)seen.positionMs);
             if(seen.vid!=null && !seen.vid.isEmpty())intent.putExtra(EXTRA_VID,seen.vid).putExtra(EXTRA_EPISODE_NO,seen.lastEpisode);
         }
-        final int token=++feedSwitchToken;
+        ++feedSwitchToken;
         cancelSlideTransition();
-        boolean canCopy=dir!=0 && android.os.Build.VERSION.SDK_INT>=24 && firstFrame && surfaceReady
-                && surface!=null && surface.getWidth()>0 && surface.getHeight()>0
-                && (switchCover==null || switchCover.getVisibility()!=View.VISIBLE);
-        if(canCopy){
-            final int sw=surface.getWidth(),sh=surface.getHeight();
-            Api24.copySurface(surface,ui,bmp->{
-                if(destroyed || token!=feedSwitchToken){if(bmp!=null)bmp.recycle();return;}
-                if(bmp!=null && outgoingFrame!=null && outgoingImage!=null){
-                    if(outgoingBitmap!=null && !outgoingBitmap.isRecycled())outgoingBitmap.recycle();
-                    outgoingBitmap=bmp;
-                    outgoingImage.setLayoutParams(new FrameLayout.LayoutParams(sw,sh,Gravity.CENTER));
-                    outgoingImage.setImageBitmap(bmp);
-                    outgoingFrame.setTranslationY(0f);
-                    outgoingFrame.setVisibility(View.VISIBLE);
-                }
-                beginFeedPlayback(intent,next.cover,dir);
-            });
-        }else{
-            if(dir==0 || switchCover==null || switchCover.getVisibility()!=View.VISIBLE)clearOutgoingFrame();
-            beginFeedPlayback(intent,next.cover,dir);
-        }
+        clearOutgoingFrame();
+        beginFeedPlayback(intent,next.cover,dir);
     }
     private void beginFeedPlayback(android.content.Intent intent,String cover,int dir){
-        pendingSlideDir=dir;
-        showSwitchCover(cover);
-        if(dir!=0 && incomingMask!=null && (switchCover==null || switchCover.getVisibility()!=View.VISIBLE)){
-            incomingMask.animate().cancel();
-            incomingMask.setAlpha(1f);
-            incomingMask.setVisibility(View.VISIBLE);
-            startSlideTransition(surface,dir);
-        }
+        // 换剧和全集里换集一样：不滑动、不盖黑遮罩和封面，播放器保活整源替换，
+        // 旧剧最后一帧留在画面上直到新剧首帧出来（老电视上画面层一动就闪黑）。
+        // 只有刚进推荐、还没有画面时才用封面垫底。
+        pendingSlideDir=0;
+        hideIncomingMask(true);
+        if(dir==0 || !firstFrame)showSwitchCover(cover);
+        else hideSwitchCover(true);
         feedSwitching=true;changePlaybackIntent(intent);
         feedShownKey="";refreshFeedInfo();
     }
