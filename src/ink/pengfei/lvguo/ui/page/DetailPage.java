@@ -21,6 +21,7 @@ import ink.pengfei.lvguo.ui.IconView;
 import ink.pengfei.lvguo.ui.Page;
 import ink.pengfei.lvguo.ui.Ui;
 import ink.pengfei.lvguo.ui.widget.FocusScrollView;
+import ink.pengfei.lvguo.ui.widget.TvDialog;
 
 /**
  * 详情页（全屏覆盖层）：海报 + 简介 + 收藏/喜欢 + 选集网格。
@@ -53,7 +54,7 @@ public class DetailPage extends Page {
     private boolean compactHeader;
     private ImageView mPoster;
     private TextView mTitle, mMeta, mIntro, mActors;
-    private TextView mFavBtn, mLikeBtn, mPlayBtn, mCommentBtn, mReserveBtn;
+    private TextView mFavBtn, mLikeBtn, mPlayBtn, mCommentBtn, mReserveBtn, mIntroBtn;
     private boolean mReserved, mReserveBusy;
     private TextView mSeasonLabel;
     private HorizontalScrollView mSeasonScroll;
@@ -194,6 +195,16 @@ public class DetailPage extends Page {
         TextView comments=iconButton("剧评",IconView.COMMENT);mCommentBtn=comments;
         comments.setOnClickListener(v->{if(mSeriesId!=null)ink.pengfei.lvguo.ui.widget.CommentsDialog.show(host,mSeriesId);});
         LinearLayout.LayoutParams commentLp=Ui.lp(-2,Ui.dp(ctx,compactHeader?40:52));commentLp.leftMargin=Ui.dp(ctx,10);mActions.addView(comments,commentLp);
+        mIntroBtn = Ui.action(ctx, "完整简介", -1, false);
+        mIntroBtn.setVisibility(View.GONE);
+        mIntroBtn.setOnClickListener(v -> {
+            if (mDetail != null && mDetail.intro != null && !mDetail.intro.trim().isEmpty()) {
+                TvDialog.readText(host, "完整简介", mDetail.intro, v);
+            }
+        });
+        LinearLayout.LayoutParams introButtonLp = Ui.lp(-2, Ui.dp(ctx, compactHeader?40:52));
+        introButtonLp.leftMargin = Ui.dp(ctx, 10);
+        mActions.addView(mIntroBtn, introButtonLp);
         info.addView(mActions, actLp);
         head.addView(info, Ui.lp(0, -2, 1f));
         col.addView(head, Ui.lp(-1, -2));
@@ -334,6 +345,7 @@ public class DetailPage extends Page {
         if (mReserveBtn != null) mReserveBtn.setVisibility(View.GONE);
         mIntro.setText("");
         mIntro.setVisibility(View.VISIBLE);
+        mIntroBtn.setVisibility(View.GONE);
         mActors.setText("");
         mActors.setVisibility(View.GONE);
         mMeta.setText("");
@@ -380,6 +392,7 @@ public class DetailPage extends Page {
         mLoading = true;
         final int token=++loadGeneration;final String id=mSeriesId;
         infoSkeleton.setVisibility(View.VISIBLE);mMeta.setVisibility(View.GONE);mIntro.setVisibility(View.GONE);mActors.setVisibility(View.GONE);
+        mIntroBtn.setVisibility(View.GONE);
         showEpisodeSkeleton();
         mEpHint.setText("加载中…");
         App.io().execute(() -> {
@@ -534,6 +547,7 @@ public class DetailPage extends Page {
         boolean available=intro!=null&&!intro.trim().isEmpty();
         mIntro.setText(available?intro.replace("\n", " "):"");
         mIntro.setVisibility(available?View.VISIBLE:View.GONE);
+        mIntroBtn.setVisibility(available ? View.VISIBLE : View.GONE);
     }
 
     private void renderDegraded(String err) {
@@ -653,7 +667,7 @@ public class DetailPage extends Page {
         }
         if(!buttons.isEmpty()){TextView last=buttons.get(buttons.size()-1);last.setId(View.generateViewId());last.setNextFocusRightId(last.getId());   // 最后一个范围页签右键停住
             TextView cur0=buttons.get(selected[0]);if(cur0.getId()==View.NO_ID)cur0.setId(View.generateViewId());
-            for(View act:new View[]{mPlayBtn,mFavBtn,mCommentBtn})if(act!=null)act.setNextFocusDownId(cur0.getId());}
+            for(View act:new View[]{mPlayBtn,mFavBtn,mCommentBtn,mIntroBtn})if(act!=null)act.setNextFocusDownId(cur0.getId());}
         if(!buttons.isEmpty()){TextView current=buttons.get(selected[0]);paintRangeTab(current,current.hasFocus(),true);ranges.post(()->ranges.smoothScrollTo(current.getLeft(),0));}
         buildEpisodeRange(target,selected[0]);
     }
@@ -701,7 +715,7 @@ public class DetailPage extends Page {
             row.addView(b, blp);
         }
         if (episodeEntry != null && (mRangeHost == null || mRangeHost.getVisibility() != View.VISIBLE))
-            for (View act : new View[]{mPlayBtn, mFavBtn, mCommentBtn}) if (act != null) act.setNextFocusDownId(episodeEntry.getId());
+            for (View act : new View[]{mPlayBtn, mFavBtn, mCommentBtn, mIntroBtn}) if (act != null) act.setNextFocusDownId(episodeEntry.getId());
         int remainder = (end-start) % COLS;
         if (row != null && remainder > 0) for (int i = remainder; i < COLS; i++) {
             LinearLayout.LayoutParams blank = Ui.lp(0, 1, 1);

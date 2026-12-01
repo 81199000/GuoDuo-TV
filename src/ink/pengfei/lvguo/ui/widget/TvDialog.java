@@ -3,6 +3,51 @@ import android.app.*;import android.graphics.Color;import android.graphics.drawa
 /** Shared application-styled confirmations and item actions. */
 public final class TvDialog {
  private TvDialog(){}
+
+ public static void readText(Activity host, String title, String message, View returnFocus) {
+  Dialog dialog = new ink.pengfei.lvguo.ui.TrackedDialog(host);
+  dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  LinearLayout panel = Ui.column(host);
+  Ui.padding(panel, 28, 24, 28, 20);
+  panel.setBackground(Ui.roundStroke(host, Ui.SURFACE, 16, Ui.SEPARATOR, 1));
+  panel.addView(Ui.text(host, title, 22, Ui.TEXT, true), Ui.lp(-1, -2));
+
+  ScrollView scroll = new ScrollView(host);
+  scroll.setFocusableInTouchMode(true);
+  scroll.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+  scroll.setScrollbarFadingEnabled(false);
+  TextView body = Ui.text(host, message, 17, Ui.TEXT_2, false);
+  body.setLineSpacing(Ui.dp(host, 5), 1f);
+  Ui.padding(body, 0, 0, 12, 0);
+  scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
+  LinearLayout.LayoutParams scrollLp = Ui.lp(-1, 0, 1f);
+  scrollLp.topMargin = Ui.dp(host, 14);
+  panel.addView(scroll, scrollLp);
+
+  LinearLayout.LayoutParams hintLp = Ui.lp(-1, -2);
+  hintLp.topMargin = Ui.dp(host, 12);
+  panel.addView(Ui.text(host, "上下键滚动 · 返回关闭", 13, Ui.TEXT_3, false), hintLp);
+  dialog.setContentView(panel);
+  dialog.setCanceledOnTouchOutside(false);
+  dialog.setOnKeyListener((d, key, event) -> {
+   if (key != KeyEvent.KEYCODE_ESCAPE && key != KeyEvent.KEYCODE_BUTTON_B) return false;
+   if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) dialog.dismiss();
+   return true;
+  });
+  dialog.setOnDismissListener(d -> returnFocus.post(returnFocus::requestFocus));
+  dialog.show();
+  Window window = dialog.getWindow();
+  if (window != null) {
+   android.util.DisplayMetrics screen = host.getResources().getDisplayMetrics();
+   window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+   window.setLayout(Math.min(Ui.dp(host, 720), screen.widthPixels - Ui.dp(host, 40)),
+     Math.min(Ui.dp(host, 500), (int)(screen.heightPixels * .76f)));
+   window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+   window.setDimAmount(.55f);
+  }
+  scroll.requestFocus();
+ }
+
  public static Dialog confirm(Activity host,String title,String message,String action,Runnable accept){
   Dialog d=new ink.pengfei.lvguo.ui.TrackedDialog(host);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
   LinearLayout panel=Ui.column(host);Ui.padding(panel,28,24,28,24);panel.setBackground(Ui.roundStroke(host,Ui.SURFACE,16,Ui.SEPARATOR,1));
