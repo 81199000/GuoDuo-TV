@@ -74,13 +74,25 @@ public final class Browse {
         return forYou(channel, offset, false);
     }
 
+    /** 每个频道的翻页状态 {cell, session}：服务端靠它续下一页，不带只能拿到头几部。 */
+    private static final java.util.Map<String, String[]> feedState = new java.util.concurrent.ConcurrentHashMap<>();
+
     public static Result forYou(String channel, int offset, boolean first) throws Exception {
+        String ch = channel == null || channel.isEmpty() ? CH_RECOMMEND : channel;
+        String[] st = first ? null : feedState.get(ch);   // 首页回 next=0，续页 offset 也可能是 0，只按 first 重置
         JSONObject p = new JSONObject()
-                .put("channel", channel == null || channel.isEmpty() ? CH_RECOMMEND : channel)
-                .put("offset", Math.max(0, offset));
+                .put("channel", ch)
+                .put("offset", Math.max(0, offset))
+                .put("cell", st == null ? "" : st[0])
+                .put("session", st == null ? "" : st[1]);
         JSONObject res = CoreBridge.call("foryou", p);
         JSONObject pageObj = res.optJSONObject("page");
-        return parseResult(pageObj != null ? pageObj : res);
+        Result r = parseResult(pageObj != null ? pageObj : res);
+        String cell = res.optString("cell", st == null ? "" : st[0]);
+        String sess = res.optString("session", r.session);
+        if (sess.isEmpty() && st != null) sess = st[1];
+        feedState.put(ch, new String[]{cell, sess});
+        return r;
     }
 
     public static Result page(String board, String filter, int offset, String session) throws Exception {
