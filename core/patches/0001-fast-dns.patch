@@ -206,6 +206,18 @@ index a6e243f..ed7a5d6 100644
  pub mod http_server;
  pub mod limiter;
  pub mod media_server;
+diff --git a/core/src/media_server.rs b/core/src/media_server.rs
+index bcb3339..8729ab1 100644
+--- a/core/src/media_server.rs
++++ b/core/src/media_server.rs
+@@ -102,6 +102,7 @@ pub struct MediaServer {
+ 
+ pub(crate) fn build_stream_client() -> Client {
+     Client::builder()
++        .dns_resolver(crate::fast_dns::resolver())
+         .connect_timeout(Duration::from_secs(10))
+         .tcp_keepalive(Duration::from_secs(30))
+         .redirect(reqwest::redirect::Policy::none())
 diff --git a/core/src/upstream/device.rs b/core/src/upstream/device.rs
 index ea479fe..fe6d668 100644
 --- a/core/src/upstream/device.rs
