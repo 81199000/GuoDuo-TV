@@ -611,7 +611,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private int networkRetries;
     private int sourceRetries,profileRefreshes;
     /** 解码器被占用的重试次数：先等旧实例释放，再按原清晰度重试，避免 0.25s 连刷多个档位。 */
-    private int decodeBusyRetries;
+    private int decodeBusyRetries,throttleRetries;
     private boolean waitingForNetwork,profileRefreshInFlight;
     private int recoveryPosition;
     private String recoveryVid;
@@ -660,6 +660,13 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         switch(error.kind){
             case OFFLINE:
                 waitForNetwork(seq,position,vid);return;
+            case THROTTLED:
+                // 上游限流：不换身份、不降档、不跳下一部（都会再打上游），等冷却结束再取同一集；连续 3 轮还不行才报错。
+                if(throttleRetries<3){
+                    throttleRetries++;
+                    restartEpisode(position,"红果限流中，约 "+Math.max(1L,(Repo.throttleWaitMs()+999L)/1000L)+" 秒后自动继续…",Math.max(1000L,Repo.throttleWaitMs()+300L));
+                }else showError(seq,error);
+                return;
             case UNAVAILABLE:
                 if(sourceRetries<ink.pengfei.lvguo.media.PlaybackRecoveryPolicy.SOURCE_RETRY_LIMIT){
                     sourceRetries++;
@@ -826,7 +833,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         waitingForNetwork=false;profileRefreshInFlight=false;ui.removeCallbacks(waitForNetwork);
         savePlaybackPosition();
         if(target!=index){keepRate=false;retainRung=false;switchMessage=null;}
-        if(!retainRung){rungFromTimeout=false;rung=ink.pengfei.lvguo.media.PlaybackCompatibility.startRung();networkRetries=0;sourceRetries=0;profileRefreshes=0;decodeBusyRetries=0;playbackCeiling=ink.pengfei.lvguo.media.PlaybackCompatibility.maxShortSide();}
+        if(!retainRung){rungFromTimeout=false;rung=ink.pengfei.lvguo.media.PlaybackCompatibility.startRung();networkRetries=0;sourceRetries=0;profileRefreshes=0;decodeBusyRetries=0;throttleRetries=0;playbackCeiling=ink.pengfei.lvguo.media.PlaybackCompatibility.maxShortSide();}
         retainRung=false;
         final String restartMessage=switchMessage;switchMessage=null;
         if(destroyed || isFinishing()) return;
@@ -1451,7 +1458,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void togglePause() {
         if(failed || ended) {restorePosition=0;restorePaused=false;playAt(index);return;}
         if(!prepared || player==null){paused=!paused;restorePaused=paused;refreshPauseState();return;}
-        try { paused=!paused; if(paused){if(player.isPlaying())player.pause();}else player.start(); }
+        try { paused=!paused; if(paused){if(player.isPlaying())player.pause();savePlaybackPosition();ink.pengfei.lvguo.net.LibrarySync.flushProgress();}else player.start(); }
         catch(IllegalStateException ignored) { return; }
         refreshPauseState();
         if(!paused)monitorStart(sequence,player);
@@ -2595,7 +2602,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     /** 展示出错页。所有不可自动恢复的播放问题最终都走这里。 */
     private void showError(int seq,ink.pengfei.lvguo.media.PlaybackError error){
         if(seq!=sequence || isFinishing() || destroyed)return;
-        if(feedMode && feedIndex>=0 && feedIndex+1<feedList.size() && error.kind!=ink.pengfei.lvguo.media.PlaybackError.Kind.OFFLINE && error.kind!=ink.pengfei.lvguo.media.PlaybackError.Kind.NETWORK && feedErrors++<2){
+        if(feedMode && feedIndex>=0 && feedIndex+1<feedList.size() && error.kind!=ink.pengfei.lvguo.media.PlaybackError.Kind.OFFLINE && error.kind!=ink.pengfei.lvguo.media.PlaybackError.Kind.NETWORK && error.kind!=ink.pengfei.lvguo.media.PlaybackError.Kind.THROTTLED && feedErrors++<2){
             notice("无法播放，已换下一部");feedShow(feedIndex+1,1);return;
         }
         lowerCurtain(null,false);
@@ -3123,7 +3130,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 boolean grew=feedList.size()>before;
                 feedEmptyPages=grew?0:feedEmptyPages+1;
                 android.util.Log.i("GDFEED","page items="+result.items.size()+" added="+(feedList.size()-before)+" skipped="+skipped+" emptyRun="+feedEmptyPages+" relax="+relax);
-                feedCursor=result.next;feedMore=result.more && (grew || feedEmptyPages<=FEED_MAX_EMPTY_PAGES);
+                feedCursor=result.next;feedMore=result.more && (grew || feedEmptyPages<=FEED_MAX_EMPTY_PAGES*2);   // 放宽后再多翻几页
                 if(!grew && feedMore){loadFeed();return;}   // 这页全被过滤：直接拉下一页
                 if(feedList.isEmpty()){showError(sequence,ink.pengfei.lvguo.media.PlaybackError.of(ink.pengfei.lvguo.media.PlaybackError.Kind.SERIES,new Exception("推荐暂时没有新剧")));return;}
                 if(!addedIds.isEmpty())App.io().execute(()->Repo.prefetch(addedIds));

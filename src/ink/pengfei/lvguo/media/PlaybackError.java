@@ -17,7 +17,7 @@ import java.net.UnknownHostException;
  * 解码问题沿解码阶梯往下走；片源问题刷新模型和匿名身份后重取。
  */
 public final class PlaybackError {
-    public enum Kind { OFFLINE, NETWORK, DECODE, UNAVAILABLE, LICENSE, SERIES }
+    public enum Kind { OFFLINE, NETWORK, DECODE, UNAVAILABLE, LICENSE, SERIES, THROTTLED }
 
     /** A player/codec callback identified a decoder failure explicitly. */
     public static final class DecoderFailure extends java.io.IOException {
@@ -42,6 +42,7 @@ public final class PlaybackError {
         Kind kind = null;
         for (Throwable t = cause; t != null && kind == null; t = t.getCause()) {
             if (t instanceof DecoderFailure) { kind = Kind.DECODE; break; }
+            if (t instanceof ink.pengfei.lvguo.net.Repo.Throttled) { kind = Kind.THROTTLED; break; }
             if (t instanceof UnknownHostException || t instanceof ConnectException
                     || t instanceof SocketException || t instanceof javax.net.ssl.SSLException
                     || t instanceof EOFException
@@ -72,7 +73,7 @@ public final class PlaybackError {
         }
     }
 
-    public boolean retryWithSameDecoder() { return kind == Kind.NETWORK || kind == Kind.OFFLINE || kind == Kind.LICENSE; }
+    public boolean retryWithSameDecoder() { return kind == Kind.NETWORK || kind == Kind.OFFLINE || kind == Kind.LICENSE || kind == Kind.THROTTLED; }
 
     public String title() {
         switch (kind) {
@@ -81,6 +82,7 @@ public final class PlaybackError {
             case DECODE: return "这台设备暂时播放不了本集";
             case UNAVAILABLE: return "本集暂时无法播放";
             case LICENSE: return "播放授权没有通过";
+            case THROTTLED: return "红果暂时限流";
             default: return "剧集加载失败";
         }
     }
@@ -92,6 +94,7 @@ public final class PlaybackError {
             case DECODE: return "多种解码方式与清晰度均无法播放本集。";
             case UNAVAILABLE: return "暂无可用片源。";
             case LICENSE: return "播放授权未通过。";
+            case THROTTLED: return "请求太频繁，红果暂时不给播放地址，过一两分钟再试。";
             default: return "剧集信息加载失败，请检查网络。";
         }
     }
@@ -103,6 +106,7 @@ public final class PlaybackError {
             case DECODE: return "DEC-01";
             case UNAVAILABLE: return "SRC-01";
             case LICENSE: return "DRM-01";
+            case THROTTLED: return "API-29";
             default: return "API-01";
         }
     }
