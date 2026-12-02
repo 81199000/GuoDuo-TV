@@ -171,15 +171,19 @@ public final class Browse {
         return CoreBridge.call("danmaku", p);
     }
 
-    public static JSONObject comments(String id, int offset) throws Exception {
-        return comments(id, null, offset);
-    }
-
-    public static JSONObject comments(String id, String episodeId, int offset) throws Exception {
+    /** 评论按游标翻页：cursor 首页传 "" 或 "0"，下一页用返回的 next_offset（不透明字符串）。 */
+    public static JSONObject comments(String id, String episodeId, String cursor) throws Exception {
+        if (cursor == null || "0".equals(cursor)) cursor = "";
+        if (episodeId == null || episodeId.isEmpty()) {   // 新核心整部剧的评论区是空的，剧评挂在分集上：退到第 1 集
+            try {
+                Repo.Detail d = Repo.detail(id);
+                if (d != null && d.episodes != null && !d.episodes.isEmpty()) episodeId = d.episodes.get(0).vid;
+            } catch (Exception ignored) { }
+        }
         JSONObject p = new JSONObject()
                 .put("id", id == null ? "" : id)
                 .put("vid", episodeId == null ? "" : episodeId)
-                .put("offset", Math.max(0, offset));
+                .put("cursor", cursor);
         JSONObject res = CoreBridge.call("comments", p);
         JSONArray src = res.optJSONArray("items");
         JSONArray mapped = new JSONArray();
@@ -189,11 +193,12 @@ public final class Browse {
                 if (it == null) continue;
                 JSONObject row = new JSONObject();
                 String cid = it.optString("id");
-                if (cid.isEmpty()) cid = id + "_" + offset + "_" + i;
+                if (cid.isEmpty()) cid = id + "_" + cursor + "_" + i;
                 row.put("comment_id", cid);
                 row.put("text", it.optString("text"));
                 row.put("score", it.optString("score"));
                 row.put("digg_count", it.optLong("likes"));
+                row.put("images", it.optJSONArray("images") == null ? new JSONArray() : it.optJSONArray("images"));
                 row.put("user_info", new JSONObject()
                         .put("user_name", it.optString("user", "观众"))
                         .put("user_avatar", it.optString("avatar", "")));
@@ -203,8 +208,7 @@ public final class Browse {
         JSONObject out = new JSONObject();
         out.put("comment", mapped);
         out.put("comment_cnt", res.optLong("comment_cnt", res.optLong("total", mapped.length())));
-        int next = res.optInt("next_offset", offset + mapped.length());
-        out.put("next_offset", next);
+        out.put("next_offset", res.optString("cursor", ""));
         out.put("has_more", res.optBoolean("has_more", false));
         return out;
     }

@@ -12,10 +12,10 @@ index f405535..cf29ef4 100644
              .pool_max_idle_per_host(32)
 diff --git a/core/src/fast_dns.rs b/core/src/fast_dns.rs
 new file mode 100644
-index 0000000..50a6f39
+index 0000000..7cf5c66
 --- /dev/null
 +++ b/core/src/fast_dns.rs
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,178 @@
 +//! 快速 DNS：部分电视系统解析器每次查询要 10~15 秒（超过连接超时，请求全挂）。
 +//! 这里直接并发向几个公共 DNS 发 UDP A 查询，取最先回来的结果并缓存；都失败再退回系统解析。
 +
@@ -49,10 +49,21 @@ index 0000000..50a6f39
 +    fn resolve(&self, name: Name) -> Resolving {
 +        let host = name.as_str().to_string();
 +        Box::pin(async move {
-+            let ips = lookup(&host).await?;
++            // 运营商 DNS 会把 0.0.0.0 之类的拦截地址混在答案最前面，连上去只会超时
++            let ips: Vec<IpAddr> = lookup(&host).await?.into_iter().filter(usable).collect();
++            if ips.is_empty() {
++                return Err(format!("无法解析 {host}").into());
++            }
 +            let addrs: Addrs = Box::new(ips.into_iter().map(|ip| SocketAddr::new(ip, 0)));
 +            Ok(addrs)
 +        })
++    }
++}
++
++fn usable(ip: &IpAddr) -> bool {
++    match ip {
++        IpAddr::V4(v4) => !v4.is_unspecified() && !v4.is_broadcast() && v4.octets()[0] != 0,
++        IpAddr::V6(v6) => !v6.is_unspecified(),
 +    }
 +}
 +

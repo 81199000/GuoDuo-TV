@@ -1373,7 +1373,7 @@ function openComments(s,episode=0){
   async function more(){
     if(st.busy||!st.more)return;st.busy=true;const my=token;
     try{
-      const j=await api('/api/comments?id='+s.id+'&episode='+(st.ep||0)+'&offset='+st.offset);if(my!==token)return;
+      const j=await api('/api/comments?id='+s.id+'&episode='+(st.ep||0)+'&offset='+encodeURIComponent(st.offset||''));if(my!==token)return;
       st.offset=j.offset;st.more=!!j.more;if(j.total)sheet.setSub('共 '+j.total+' 条');
       for(const c of j.items||[]){
         if(st.seen.has(c.id))continue;st.seen.add(c.id);

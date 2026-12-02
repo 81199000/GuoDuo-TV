@@ -217,10 +217,10 @@ public final class LocalService extends Service {
                 String id=id(query.get("id")),episodeId=null;
                 int number=Integer.parseInt(query.containsKey("episode")?query.get("episode"):"0");
                 if(number>0){Repo.Detail detail=Repo.detail(id);for(ink.pengfei.lvguo.model.Episode ep:detail.episodes)if(ep.index==number){episodeId=ep.vid;break;}if(episodeId==null)throw new IOException("集数不存在");}
-                int offset=Math.max(0,Integer.parseInt(query.containsKey("offset")?query.get("offset"):"0"));
+                String offset=query.containsKey("offset")?query.get("offset"):"";
                 JSONObject data=Browse.comments(id,episodeId,offset);JSONArray rows=data.optJSONArray("comment"),items=new JSONArray();
                 if(rows!=null)for(int n=0;n<rows.length();n++){JSONObject row=rows.optJSONObject(n);if(row==null)continue;JSONObject user=row.optJSONObject("user_info");items.put(new JSONObject().put("id",row.optString("comment_id")).put("name",user==null?"观众":user.optString("user_name","观众")).put("avatar",avatarUrl(user)).put("text",Browse.commentText(row)).put("images",Browse.commentImages(row)).put("likes",row.optLong("digg_count")));}
-                result.put("items",items).put("total",data.optLong("comment_cnt")).put("offset",data.optInt("next_offset",offset)).put("more",data.optBoolean("has_more"));
+                result.put("items",items).put("total",data.optLong("comment_cnt")).put("offset",data.optString("next_offset",offset)).put("more",data.optBoolean("has_more"));
             }else if("/api/seasons".equals(path)){
                 String id=id(query.get("id"));Repo.Detail detail=Repo.detail(id);JSONArray seasons=new JSONArray();
                 if(detail.multiSeason)for(Repo.Season season:Repo.seasons(id,detail.relatedAlbumId))

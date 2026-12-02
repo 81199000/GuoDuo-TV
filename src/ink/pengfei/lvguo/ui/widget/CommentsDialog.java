@@ -17,7 +17,7 @@ public final class CommentsDialog {
     public static Dialog show(Activity activity,String id,String episodeId,String title,Runnable dismiss){CommentsDialog d=new CommentsDialog(activity,id);d.episodeId=episodeId;d.heading=title;d.onDismiss=dismiss;d.open();return d.dialog;}
     private String episodeId,heading;private Runnable onDismiss;
     private final Activity activity;private final String id;private Dialog dialog;private LinearLayout comments;
-    private TextView status,more;private int offset;private boolean busy,hasMore=true;private final Set<String> seen=new HashSet<>();
+    private TextView status,more;private String offset="";private boolean busy,hasMore=true;private final Set<String> seen=new HashSet<>();
     private CommentsDialog(Activity a,String s){activity=a;id=s;}
     private static final int[] AVATAR_TINTS={0xFF5E8BFF,0xFF34C759,0xFFFF9F0A,0xFFAF52DE,0xFFFF6482,0xFF30B0C7};
     /** 圆形真实头像；图片到达前显示按名字着色的首字，加载失败也不会空着。 */
@@ -58,7 +58,7 @@ public final class CommentsDialog {
     }
     private void load(){if(busy||!hasMore)return;busy=true;more.setText("正在加载…");
         App.io().execute(()->{try{JSONObject data=Browse.comments(id,episodeId,offset);activity.runOnUiThread(()->{
-            if(!dialog.isShowing())return;busy=false;offset=data.optInt("next_offset",offset);hasMore=data.optBoolean("has_more");
+            if(!dialog.isShowing())return;busy=false;offset=data.optString("next_offset",offset);hasMore=data.optBoolean("has_more");
             JSONArray rows=data.optJSONArray("comment");if(rows!=null)for(int n=0;n<rows.length();n++){
                 JSONObject row=rows.optJSONObject(n);if(row==null||!seen.add(row.optString("comment_id")))continue;
                 LinearLayout card=Ui.column(activity);Ui.padding(card,10,16,10,16);card.setBackgroundColor(android.graphics.Color.TRANSPARENT);
