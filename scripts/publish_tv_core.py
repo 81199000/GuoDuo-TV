@@ -11,10 +11,15 @@ R2 布局（与 sync_tv_r2.py 同一个桶）：
   guoduo/tv/core/v<版本>/<架构>/liblvguo_core.so       核心文件（不可变缓存）
 
 电视端核心启动 2 秒后、以及每次回到首页时读清单；版本比安装包内置的新、ABI 一致、
-SHA-256 对得上才下载，下次冷启动生效；连续两次启动失败自动退回内置核心。
-凭据（不入库）：ONEDUO_CF_TOKEN 或 ~/.config/oneduo/cf_token；ONEDUO_CF_ACCOUNT 或 ~/.config/oneduo/cf_account。
+清单 Ed25519 签名对得上（公钥编进核心）、SHA-256 对得上才下载，下次冷启动生效；
+连续两次启动失败自动退回内置核心。
+签名内容（每个架构条目一份，放在该条目的 sig 字段）= "version|abiVersion|target|url|sha256|size"，
+与核心补丁 0005-core-update-signature.patch 的 manifest_sign_payload 一致。
+凭据（不入库）：签名私钥 GUODUO_TV_CORE_KEY 或 ~/.config/oneduo/guoduo_tv_core_ed25519.pem；
+ONEDUO_CF_TOKEN 或 ~/.config/oneduo/cf_token；ONEDUO_CF_ACCOUNT 或 ~/.config/oneduo/cf_account。
 """
 import argparse
+import base64
 import datetime
 import hashlib
 import json
@@ -38,6 +43,21 @@ def cf(name, env):
     if not v:
         sys.exit(f"缺少 {env}（或 ~/.config/oneduo/{name}）")
     return v
+
+
+PUBKEY = "cmJha8kH0WlM/cWl7Tl0Pss/90XTre5zDIp8WuviLE8="  # 与核心里 GUODUO_CORE_SIGN_PUBKEY 一致
+
+
+def signer():
+    from cryptography.hazmat.primitives import serialization
+    path = pathlib.Path(os.environ.get("GUODUO_TV_CORE_KEY") or pathlib.Path.home() / ".config/oneduo/guoduo_tv_core_ed25519.pem")
+    if not path.is_file():
+        sys.exit(f"缺少签名私钥 {path}")
+    key = serialization.load_pem_private_key(path.read_bytes(), None)
+    pub = base64.b64encode(key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+    if pub != PUBKEY:
+        sys.exit("签名私钥和电视端内置公钥不配对，拒绝发布")
+    return key
 
 
 def put(key, data, ctype, cache):
@@ -69,6 +89,7 @@ def main():
     version = (src / "version.txt").read_text().strip()
     if not version:
         sys.exit("version.txt 为空")
+    key_ = signer()
     files, artifacts = {}, {}
     base = (a.base or PUBLIC).rstrip("/")
     for abi, target in TARGETS.items():
@@ -80,8 +101,13 @@ def main():
             sys.exit(f"{so} 不是 ELF 文件")
         key = f"{PREFIX}/v{version}/{abi}/liblvguo_core.so"
         files[key] = data
-        artifacts[target] = {"filename": "liblvguo_core.so", "url": f"{base}/{key}",
-                             "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+        art = {"filename": "liblvguo_core.so", "url": f"{base}/{key}",
+               "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+        payload = f"{version}|{ABI_VERSION}|{target}|{art['url']}|{art['sha256']}|{art['size']}".encode()
+        sig = key_.sign(payload)
+        key_.public_key().verify(sig, payload)
+        art["sig"] = base64.b64encode(sig).decode()
+        artifacts[target] = art
     manifest = {"schema": 1, "abiVersion": ABI_VERSION, "version": version, "notes": a.notes,
                 "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "update": True, "artifacts": artifacts}
