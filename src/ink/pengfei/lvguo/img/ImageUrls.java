@@ -8,6 +8,12 @@ public final class ImageUrls {
         if(url.startsWith("https://p3-novel.byteimg.com/img/novel-pic/"))return url.split("~")[0]+"~tplv-shrink:48:0.jpeg";
         return null;
     }
+    /** 按显示宽度要服务端缩好的图：卡片只要两三百像素宽，原图 800~1000 宽、体积是缩略图的 2~6 倍。 */
+    public static String sized(String url,int reqW){
+        if(url==null || reqW<=0 || !url.startsWith("https://p3-novel.byteimg.com/img/novel-pic/") || !url.endsWith("~tplv-noop.jpeg"))return url;
+        int w=reqW<=240?240:reqW<=360?360:reqW<=540?540:reqW<=720?720:0;
+        return w==0?url:url.substring(0,url.length()-"tplv-noop.jpeg".length())+"tplv-shrink:"+w+":0.jpeg";
+    }
     public static String compatible(String input){
         if(input==null)return null;
         // 账号头像/背景等签名图常给 http://，Android 9+ 默认禁止明文请求 → 统一升级 https（CDN 都支持）

@@ -35,7 +35,7 @@ public final class ImageLoader {
     private static final int DISK_MAX = 220 * 1024 * 1024;   // 220MB
     private static final int TIMEOUT = 12000;
     private static final java.util.concurrent.ExecutorService PREVIEWS=java.util.concurrent.Executors.newFixedThreadPool(4,r->{Thread thread=new Thread(()->{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);r.run();},"poster-preview");return thread;});
-    private static final java.util.concurrent.ExecutorService IMAGES=java.util.concurrent.Executors.newFixedThreadPool(2,r->{Thread thread=new Thread(()->{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);r.run();},"poster-loader");return thread;});
+    private static final java.util.concurrent.ExecutorService IMAGES=java.util.concurrent.Executors.newFixedThreadPool(4,r->{Thread thread=new Thread(()->{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);r.run();},"poster-loader");return thread;});
 
     private static final LruCache<String, Bitmap> MEM;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -71,10 +71,7 @@ public final class ImageLoader {
         IMAGES.execute(() -> {
             try {
                 if (MEM.get(k) != null) return;
-                Bitmap bmp = null;
-                File f = diskFile(url);
-                if (f.exists() && f.length() > 0) bmp = decode(f, reqW);
-                if (bmp == null) bmp = download(url, reqW);
+                Bitmap bmp = fetch(url, reqW);
                 if (bmp != null) MEM.put(k, bmp);
             } catch (Throwable ignored) {
             } finally {
@@ -114,7 +111,9 @@ public final class ImageLoader {
         PREVIEWS.execute(()->{
             Bitmap preview=null;
             try{
+                File sized=diskFile(ImageUrls.sized(url,reqW));
                 if(f.exists()&&f.length()>0)preview=decode(f,48);
+                else if(sized.exists()&&sized.length()>0)return;   // 缩略图已在磁盘：正式图马上就出，不用先糊图
                 else{
                     String low=ImageUrls.preview(url);
                     if(low!=null){File lowFile=diskFile(low);preview=lowFile.exists()?decode(lowFile,48):download(low,48);}
@@ -127,20 +126,30 @@ public final class ImageLoader {
             synchronized(list){for(java.lang.ref.WeakReference<ImageView> ref:list){ImageView target=ref.get();if(target!=null && url.equals(target.getTag(ink.pengfei.lvguo.R.id.img_tag)) && target.isShown()){wanted=true;break;}}}
             if(!wanted){WAITERS.remove(k,list);return;}
             Bitmap bmp = null;
-            try {
-                if (f.exists() && f.length() > 0) bmp = decode(f, reqW);
-                if (bmp == null) {
-                    bmp = download(url, reqW);
-                    // download() 保存原始图片，避免缩略图破坏后续大尺寸封面的清晰度。
-                }
-            } catch (Throwable ignored) {
-            }
+            try { bmp = fetch(url, reqW); } catch (Throwable ignored) { }
             java.util.List<java.lang.ref.WeakReference<ImageView>> ws;
             synchronized(ImageLoader.class){ws=WAITERS.remove(k);}
             if (bmp == null) return;
             MEM.put(k, bmp);
             if(ws!=null)publish(ws,url,bmp,2);
         });
+    }
+
+    /**
+     * 磁盘（原图或同档缩略图）→ 网络。网络只要显示宽度对应档位的缩略图（ImageUrls.sized），
+     * 按各自地址分开存盘，大图（过场封面 1080）仍拿原图，清晰度不受影响。
+     */
+    private static Bitmap fetch(String url, int reqW) {
+        File full = diskFile(url);
+        if (full.exists() && full.length() > 0) { Bitmap b = decode(full, reqW); if (b != null) return b; }
+        String sized = ImageUrls.sized(url, reqW);
+        if (!sized.equals(url)) {
+            File sf = diskFile(sized);
+            if (sf.exists() && sf.length() > 0) { Bitmap b = decode(sf, reqW); if (b != null) return b; }
+            Bitmap b = download(sized, reqW);
+            if (b != null) return b;
+        }
+        return download(url, reqW);
     }
 
     private static void publish(java.util.List<java.lang.ref.WeakReference<ImageView>> views,String url,Bitmap bitmap,int stage){

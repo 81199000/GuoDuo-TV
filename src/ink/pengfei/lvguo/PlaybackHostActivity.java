@@ -1274,7 +1274,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         }else{
             hideSwitchCover(true);
             hideIncomingMask(false);
-            if(slideDir!=0 && switchAnimator==null)startSlideTransition(surface,slideDir);
+            if(slideDir!=0 && switchAnimator==null)clearOutgoingFrame();
         }
         refreshPauseState();   // 首帧出来后解除弹幕暂停（之前一直停在屏幕外，看起来像「没有弹幕」）
         final int workedRung=rung;
@@ -2848,6 +2848,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(incomingMask!=null)incomingMask.setTranslationY(0f);
         if(switchCover!=null)switchCover.setTranslationY(0f);
     }
+    private static final int SLIDE_MS=260;
     private void startSlideTransition(final View incoming,final int dir){
         if(dir==0 || root==null || root.getHeight()<=0 || incoming==null){clearOutgoingFrame();return;}
         cancelSlideTransition();
@@ -2857,7 +2858,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         incoming.setTranslationY(dir>0?h:-h);
         if(moveMask)incomingMask.setTranslationY(dir>0?h:-h);
         android.animation.ValueAnimator anim=android.animation.ValueAnimator.ofFloat(0f,1f);
-        anim.setDuration(260);
+        anim.setDuration(SLIDE_MS);
         anim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
         anim.addUpdateListener(a->{
             float f=(Float)a.getAnimatedValue();
