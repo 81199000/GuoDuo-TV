@@ -3,8 +3,10 @@ package ink.pengfei.lvguo.ui.widget;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -16,31 +18,23 @@ import android.view.View;
 import ink.pengfei.lvguo.App;
 
 /**
- * 竖屏剧两侧的「投影」光，和手机版半折叠桌面投影同一套做法：视频像一块立着的屏幕，把画面的光投出去。
- * 手机上折痕在视频下沿、光往下投；电视上换成视频左右两条边、光往两侧投。
- * 1. 镜像：以视频左 / 右边为轴翻过去，贴边那一列就是画面最边上那一列；
- * 2. 按亮度出光：Gamma 1.9 压掉暗部、保留高光，饱和度 ×1.1——画面亮的地方投影才明显；
- * 3. 距离渐糊：贴边就有一层底糊，远端再叠一层更糊的；
- * 4. 距离渐散：贴边和视频同高，远端上下各放出 25%；投影长度 = 视频宽 ×1.25；
- * 5. 明暗：贴边先淡入（前 7%）到 0.38，一半处 0.19，远端淡到全黑；上下边缘 12% 淡出，没有硬边；
- * 6. 底下垫一层环境光：同画面缩到 16px 重度模糊，铺满两侧、越远越淡。
- * 每 ~160ms 用 PixelCopy 取一张 72px 高的小图，后台线程算好左右两张小图，放大绘制，新旧两帧交叉淡化。
+ * 竖屏剧的「模糊铺满」背景：把同一画面等比放大到屏宽、裁中间一条，重度模糊再压暗，铺满整块横屏；
+ * 竖屏画面浮在上面，左右各一条柔和暗边。整屏看起来是一块横屏，而不是中间一条小竖屏。
+ * 不眼花：每 ~600ms 才取一帧，新旧两帧用 ~0.9s 缓入缓出地交叉淡化；背景比画面暗一截，视线留在中间。
+ * 只在画面没铺满屏幕（左右有黑边）时工作；横屏铺满时淡出并停止取帧。
  */
 public final class AmbientLight extends View {
     public static final String KEY = "ambient_level";
-    /** 关 / 亮 / 中 / 暗（档位编号沿用旧存档；亮度倍数见 GAIN） */
+    /** 关 / 亮 / 中 / 暗（档位编号沿用旧存档；背景亮度见 GAIN） */
     public static final int[] LEVELS = {0, 35, 55, 72};
     public static final String[] LABELS = {"关闭", "亮", "中", "暗"};
-    /** 各档整体亮度：「中」= 手机版原值 */
-    private static final float[] GAIN = {0f, 1.4f, 1f, 0.7f};
-    private static final long INTERVAL_MS = 160, FADE_MS = 200;
-    /** 取帧小图高度（平行于视频边的方向；和手机版 72px 同一基准） */
-    private static final int CAP = 72;
-    private static final float SPREAD = 0.25f, LENGTH = 1.25f, EDGE = 0.12f;
-    /** 手机版整层 0.8 不透明 + 滤色叠加；电视底是纯黑，直接按 0.9 画 */
-    private static final float OPACITY = 0.9f, GLOW_ALPHA = 0.22f;
-    private static final int[] GAMMA = new int[256];
-    static { for (int i = 0; i < 256; i++) GAMMA[i] = Math.round(255f * (float) Math.pow(i / 255f, 1.9)); }
+    /** 各档背景亮度（相对原画面） */
+    private static final float[] GAIN = {0f, 0.72f, 0.56f, 0.40f};
+    private static final long INTERVAL_MS = 600, FADE_MS = 900;
+    /** 取帧小图宽度；裁成屏幕比例后约 48×27，模糊后放大到 96×54 再模糊一遍，铺满时没有色块 */
+    private static final int CAP_W = 48, OUT_W = 96;
+    /** 画面左右暗边宽度（dp）和最深处不透明度 */
+    private static final float SHADOW_DP = 56f, SHADOW_ALPHA = 0.55f;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private HandlerThread thread;
@@ -48,16 +42,12 @@ public final class AmbientLight extends View {
     private SurfaceView source;
     private boolean wanted, running, copying, busy;
     private int failures, blankRun;
-    private Frame cur, prev;
+    private Bitmap cur, prev;
     private long fadeStart;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint shadeL = new Paint(), shadeR = new Paint();
+    private float shadeKeyL = Float.NaN, shadeKeyR = Float.NaN;
     private final RectF dst = new RectF();
-
-    /** 一帧投影：左右各一张（x=0 贴着视频边，往外递增），尺寸单位 = 取帧小图的像素。 */
-    private static final class Frame {
-        Bitmap left, right;
-        int srcH, sideW, outH;
-    }
 
     public AmbientLight(Context c) {
         super(c);
@@ -77,7 +67,7 @@ public final class AmbientLight extends View {
 
     public void attach(SurfaceView surface) { source = surface; }
 
-    /** 画面宽 < 屏幕宽（左右有黑边）时才投光。 */
+    /** 画面宽 < 屏幕宽（左右有黑边）时才铺背景。 */
     public void setLetterboxed(boolean on) { wanted = on; update(); }
 
     public void stop() { wanted = false; update(); }
@@ -89,7 +79,7 @@ public final class AmbientLight extends View {
         if (on) {
             failures = 0; blankRun = 0;
             if (thread == null) {
-                thread = new HandlerThread("ambient-projection");
+                thread = new HandlerThread("ambient-fill");
                 thread.start();
                 work = new Handler(thread.getLooper());
             }
@@ -100,7 +90,7 @@ public final class AmbientLight extends View {
         } else {
             ui.removeCallbacks(tick);
             animate().cancel();
-            animate().alpha(0f).setDuration(220).withEndAction(() -> {
+            animate().alpha(0f).setDuration(260).withEndAction(() -> {
                 if (!running) { setVisibility(GONE); cur = null; prev = null; setAlpha(1f); }
             }).start();
         }
@@ -118,10 +108,10 @@ public final class AmbientLight extends View {
         if (copying || busy || work == null || source == null || android.os.Build.VERSION.SDK_INT < 24) return;
         android.view.Surface s = source.getHolder().getSurface();
         int vw = source.getWidth(), vh = source.getHeight();
-        if (s == null || !s.isValid() || vw <= 0 || vh <= 0 || getWidth() <= 0) return;
-        final int w = Math.max(8, Math.round((float) CAP * vw / vh));
-        final float side = sideRatio(), gain = GAIN[level()];
-        final Bitmap bmp = Bitmap.createBitmap(w, CAP, Bitmap.Config.ARGB_8888);
+        if (s == null || !s.isValid() || vw <= 0 || vh <= 0 || getWidth() <= 0 || getHeight() <= 0) return;
+        final int h = Math.max(8, Math.round((float) CAP_W * vh / vw));
+        final float screen = getWidth() / (float) getHeight(), gain = GAIN[level()];
+        final Bitmap bmp = Bitmap.createBitmap(CAP_W, h, Bitmap.Config.ARGB_8888);
         final Handler worker = work;
         copying = true;
         try {
@@ -135,200 +125,124 @@ public final class AmbientLight extends View {
                 failures = 0;
                 busy = true;
                 worker.post(() -> {
-                    Frame f = null;
-                    try { if (!blankSkip(bmp)) f = render(bmp, side, gain); } catch (Throwable ignored) { }
+                    Bitmap f = null;
+                    try { if (!blankSkip(bmp)) f = render(bmp, screen, gain); } catch (Throwable ignored) { }
                     bmp.recycle();
-                    final Frame done = f;
+                    final Bitmap done = f;
                     ui.post(() -> { busy = false; if (done != null && running) present(done, true); });
                 });
             }, ui);
         } catch (Throwable e) { copying = false; bmp.recycle(); }
     }
 
-    /** 两侧空白区宽度 / 视频宽度。 */
-    private float sideRatio() {
-        if (source == null || source.getWidth() <= 0) return LENGTH;
-        float side = Math.max(source.getLeft(), getWidth() - source.getRight());
-        return side / source.getWidth();
-    }
-
-    /** 换源 / 起播会有几帧全黑：不拿它当光（否则两侧先暗一下再亮）。真黑场连续 5 帧以上照常跟着变暗。 */
+    /** 换源 / 起播会有几帧全黑：不拿它当背景（否则先暗一下再亮）。真黑场连续 3 次以上照常跟着变暗。 */
     private boolean blankSkip(Bitmap b) {
         int w = b.getWidth(), h = b.getHeight(); long sum = 0;
         int[] px = new int[w * h]; b.getPixels(px, 0, w, 0, 0, w, h);
         for (int c : px) sum += ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
         boolean blank = sum < (long) w * h * 3 * 4;
         blankRun = blank ? blankRun + 1 : 0;
-        return blank && blankRun < 5;
+        return blank && blankRun < 3;
     }
 
-    /** 换剧揭幕时直接用新画面把投影铺好（不等下一次取帧、不渐变），和画面同一帧出现。 */
+    /** 换剧揭幕时直接用新画面把背景铺好（不等下一次取帧、不渐变），和画面同一帧出现。 */
     public void seed(Bitmap small) {
-        if (!running || small == null || small.getWidth() <= 0 || small.getHeight() <= 0) return;
+        if (!running || small == null || small.getWidth() <= 0 || small.getHeight() <= 0 || getHeight() <= 0) return;
         try {
-            int w = Math.max(8, Math.round((float) CAP * small.getWidth() / small.getHeight()));
-            Bitmap b = Bitmap.createScaledBitmap(small, w, CAP, true);
-            Frame f = render(b, sideRatio(), GAIN[level()]);
-            if (b != small) b.recycle();
+            Bitmap f = render(small, getWidth() / (float) getHeight(), GAIN[level()]);
             blankRun = 0;
             present(f, false);
         } catch (Throwable ignored) { }
     }
 
-    private void present(Frame f, boolean fade) {
+    private void present(Bitmap f, boolean fade) {
         boolean firstShow = cur == null;
         if (fade && cur != null) { prev = cur; fadeStart = SystemClock.uptimeMillis(); }
         else { prev = null; fadeStart = 0; }
         cur = f;
         animate().cancel();
         if (!fade) setAlpha(1f);
-        else if (getAlpha() < 1f) animate().alpha(1f).setDuration(firstShow ? 420 : 220).start();
+        else if (getAlpha() < 1f) animate().alpha(1f).setDuration(firstShow ? 500 : 260).start();
         invalidate();
     }
 
     @Override protected void onDraw(Canvas c) {
-        Frame f = cur;
-        if (f == null || source == null) return;
-        int vl = source.getLeft(), vr = source.getRight(), vt = source.getTop(), vb = source.getBottom();
-        if (vr - vl <= 0 || vb - vt <= 0) return;
-        Frame p = prev;
+        Bitmap f = cur;
+        if (f == null) return;
+        dst.set(0, 0, getWidth(), getHeight());
+        Bitmap p = prev;
         float mix = fadeStart == 0 ? 1f : Math.min(1f, (SystemClock.uptimeMillis() - fadeStart) / (float) FADE_MS);
         if (p != null && mix < 1f) {
-            drawFrame(c, p, 255, vl, vr, vt, vb);
-            drawFrame(c, f, Math.round(mix * 255), vl, vr, vt, vb);
+            paint.setAlpha(255);
+            c.drawBitmap(p, null, dst, paint);
+            paint.setAlpha(Math.round(ease(mix) * 255));
+            c.drawBitmap(f, null, dst, paint);
             postInvalidateOnAnimation();
         } else {
             prev = null;
-            drawFrame(c, f, 255, vl, vr, vt, vb);
+            paint.setAlpha(255);
+            c.drawBitmap(f, null, dst, paint);
         }
+        drawShadow(c);
     }
 
-    private void drawFrame(Canvas c, Frame f, int alpha, int vl, int vr, int vt, int vb) {
-        float unit = (vb - vt) / (float) f.srcH;
-        float w = f.sideW * unit, h = f.outH * unit, top = (vt + vb) / 2f - h / 2f;
-        paint.setAlpha(alpha);
-        dst.set(vr, top, vr + w, top + h);
-        c.drawBitmap(f.right, null, dst, paint);
-        c.save();
-        c.scale(-1f, 1f, vl, 0f);   // 左侧：以视频左边为轴镜像，x=0 贴着左边往外
-        dst.set(vl, top, vl + w, top + h);
-        c.drawBitmap(f.left, null, dst, paint);
-        c.restore();
+    /** 画面左右各一条由深到浅的暗边：竖屏画面像浮在背景上，边界不生硬。 */
+    private void drawShadow(Canvas c) {
+        if (source == null || source.getWidth() <= 0) return;
+        float l = source.getLeft(), r = source.getRight(), h = getHeight();
+        float sw = SHADOW_DP * getResources().getDisplayMetrics().density;
+        int dark = Math.round(SHADOW_ALPHA * 255) << 24;
+        if (l != shadeKeyL) { shadeKeyL = l; shadeL.setShader(new LinearGradient(l, 0, l - sw, 0, dark, 0, Shader.TileMode.CLAMP)); }
+        if (r != shadeKeyR) { shadeKeyR = r; shadeR.setShader(new LinearGradient(r, 0, r + sw, 0, dark, 0, Shader.TileMode.CLAMP)); }
+        c.drawRect(Math.max(0, l - sw), 0, l, h, shadeL);
+        c.drawRect(r, 0, Math.min(getWidth(), r + sw), h, shadeR);
     }
 
-    // ---------------------------------------------------------------- 投影计算（后台线程，全是小图）
+    private static float ease(float t) { return t * t * (3f - 2f * t); }
 
-    private static Frame render(Bitmap src, float sideRatio, float gain) {
-        final int W = src.getWidth(), H = src.getHeight(), n = W * H;
-        int[] px = new int[n];
+    // ---------------------------------------------------------------- 背景计算（后台线程，全是小图）
+
+    /** 等比放大到屏宽、裁中间一条屏幕比例的带子 → 模糊 → 放大一倍再模糊（铺满时没有色块）→ 压暗。 */
+    static Bitmap render(Bitmap src, float screenAspect, float gain) {
+        final int W = src.getWidth(), H = src.getHeight();
+        int[] px = new int[W * H];
         src.getPixels(px, 0, W, 0, 0, W, H);
-        int[] r = new int[n], g = new int[n], b = new int[n];
-        for (int i = 0; i < n; i++) {
-            int c = px[i];
-            int rr = GAMMA[(c >> 16) & 255], gg = GAMMA[(c >> 8) & 255], bb = GAMMA[c & 255];
-            int gray = (rr * 77 + gg * 150 + bb * 29) >> 8;
-            r[i] = clamp(gray + (rr - gray) * 11 / 10);
-            g[i] = clamp(gray + (gg - gray) * 11 / 10);
-            b[i] = clamp(gray + (bb - gray) * 11 / 10);
+        // 竖屏画面放大到屏宽后，屏幕里看到的是中间这一条：宽 W、高 W/屏幕比例
+        int ch = Math.max(4, Math.min(H, Math.round(W / Math.max(0.1f, screenAspect))));
+        int y0 = (H - ch) / 2;
+        int[][] img = new int[3][W * ch];
+        for (int y = 0; y < ch; y++) for (int x = 0; x < W; x++) {
+            int c = px[(y0 + y) * W + x], o = y * W + x;
+            img[0][o] = (c >> 16) & 255; img[1][o] = (c >> 8) & 255; img[2][o] = c & 255;
         }
-        // 环境光：缩到 16px（平行视频边的方向）再重度模糊
-        final int GH = 16, GW = Math.max(4, Math.round(16f * W / H));
-        int[][] glow = downsample(r, g, b, W, H, GW, GH);
-        blur(glow, GW, GH, 2, 3);
-        // 投影：贴边就有一层底糊，远端再糊一层，按距离在两者之间过渡
-        int[][] near = {r.clone(), g.clone(), b.clone()};
-        blur(near, W, H, 2, 3);
-        int[][] far = {near[0].clone(), near[1].clone(), near[2].clone()};
-        blur(far, W, H, 3, 2);
-
-        final int len = Math.max(2, Math.round(W * LENGTH));
-        final int sideW = Math.max(len, Math.min(W * 3, (int) Math.ceil(W * sideRatio)));
-        final int outH = Math.round(H * (1 + 2 * SPREAD));
-        final float cy = outH / 2f, hy = H / 2f, edge = Math.max(1f, H * EDGE);
-        int[] outL = new int[sideW * outH], outR = new int[sideW * outH];
-        for (int x = 0; x < sideW; x++) {
-            float t = x / (float) (len - 1), tm = Math.min(t, 1f);
-            float fall = t <= 1f ? falloff(t) * OPACITY * gain : 0f;
-            float k = 1f + 2f * SPREAD * tm;
-            int d = Math.min(W - 1, (int) (x / LENGTH));
-            int colL = d, colR = W - 1 - d;
-            float tg = x / (float) Math.max(1, sideW - 1);
-            float gf = glowMask(tg) * GLOW_ALPHA * OPACITY * gain;
-            float gxL = tg * (GW - 1), gxR = (GW - 1) - gxL;
-            for (int y = 0; y < outH; y++) {
-                float lr = 0, lg = 0, lb = 0, rr = 0, rg = 0, rb = 0;
-                if (fall > 0f) {
-                    float sy = (y - cy) / k + hy;
-                    if (sy >= 0f && sy <= H - 1) {
-                        float ef = Math.min(1f, Math.min(sy, H - 1 - sy) / edge);
-                        if (ef > 0f) {
-                            float m = fall * ef, a = 1f - tm;
-                            int row = (int) sy * W, iL = row + colL, iR = row + colR;
-                            lr = (near[0][iL] * a + far[0][iL] * tm) * m;
-                            lg = (near[1][iL] * a + far[1][iL] * tm) * m;
-                            lb = (near[2][iL] * a + far[2][iL] * tm) * m;
-                            rr = (near[0][iR] * a + far[0][iR] * tm) * m;
-                            rg = (near[1][iR] * a + far[1][iR] * tm) * m;
-                            rb = (near[2][iR] * a + far[2][iR] * tm) * m;
-                        }
-                    }
-                }
-                if (gf > 0f) {
-                    float gy = y / (float) Math.max(1, outH - 1) * (GH - 1);
-                    lr += sample(glow[0], GW, GH, gxL, gy) * gf; lg += sample(glow[1], GW, GH, gxL, gy) * gf; lb += sample(glow[2], GW, GH, gxL, gy) * gf;
-                    rr += sample(glow[0], GW, GH, gxR, gy) * gf; rg += sample(glow[1], GW, GH, gxR, gy) * gf; rb += sample(glow[2], GW, GH, gxR, gy) * gf;
-                }
-                int o = y * sideW + x;
-                outL[o] = 0xFF000000 | (clamp((int) lr) << 16) | (clamp((int) lg) << 8) | clamp((int) lb);
-                outR[o] = 0xFF000000 | (clamp((int) rr) << 16) | (clamp((int) rg) << 8) | clamp((int) rb);
+        blur(img, W, ch, 3, 3);
+        final int OW = OUT_W, OH = Math.max(4, Math.round(OUT_W * ch / (float) W));
+        int[][] up = new int[3][OW * OH];
+        for (int y = 0; y < OH; y++) {
+            float sy = (y + 0.5f) * ch / OH - 0.5f;
+            for (int x = 0; x < OW; x++) {
+                float sx = (x + 0.5f) * W / OW - 0.5f;
+                for (int k = 0; k < 3; k++) up[k][y * OW + x] = Math.round(sample(img[k], W, ch, sx, sy));
             }
         }
-        Frame f = new Frame();
-        f.left = Bitmap.createBitmap(outL, sideW, outH, Bitmap.Config.ARGB_8888);
-        f.right = Bitmap.createBitmap(outR, sideW, outH, Bitmap.Config.ARGB_8888);
-        f.srcH = H; f.sideW = sideW; f.outH = outH;
-        return f;
-    }
-
-    /** 投影明暗：贴边 0 → 7% 处 0.38 → 一半处 0.19 → 远端 0。 */
-    private static float falloff(float t) {
-        if (t < 0.07f) return 0.38f * t / 0.07f;
-        if (t < 0.5f) return 0.38f + (0.19f - 0.38f) * (t - 0.07f) / 0.43f;
-        return Math.max(0f, 0.19f * (1f - t) / 0.5f);
-    }
-
-    /** 环境光明暗：贴边 0.9 → 45% 处 0.45 → 最远 0。 */
-    private static float glowMask(float t) {
-        if (t < 0.45f) return 0.9f + (0.45f - 0.9f) * t / 0.45f;
-        return Math.max(0f, 0.45f * (1f - t) / 0.55f);
+        blur(up, OW, OH, 2, 2);
+        int[] out = new int[OW * OH];
+        for (int i = 0; i < out.length; i++) {
+            int r = clamp(Math.round(up[0][i] * gain)), g = clamp(Math.round(up[1][i] * gain)), b = clamp(Math.round(up[2][i] * gain));
+            out[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+        return Bitmap.createBitmap(out, OW, OH, Bitmap.Config.ARGB_8888);
     }
 
     private static int clamp(int v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
 
     private static float sample(int[] ch, int w, int h, float x, float y) {
-        int x0 = Math.max(0, Math.min(w - 1, (int) x)), y0 = Math.max(0, Math.min(h - 1, (int) y));
-        int x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+        x = Math.max(0f, Math.min(w - 1f, x)); y = Math.max(0f, Math.min(h - 1f, y));
+        int x0 = (int) x, y0 = (int) y, x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
         float fx = x - x0, fy = y - y0;
         float top = ch[y0 * w + x0] * (1 - fx) + ch[y0 * w + x1] * fx;
         float bot = ch[y1 * w + x0] * (1 - fx) + ch[y1 * w + x1] * fx;
         return top * (1 - fy) + bot * fy;
-    }
-
-    private static int[][] downsample(int[] r, int[] g, int[] b, int w, int h, int ow, int oh) {
-        int[][] out = new int[3][ow * oh];
-        for (int oy = 0; oy < oh; oy++) {
-            int y0 = oy * h / oh, y1 = Math.max(y0 + 1, (oy + 1) * h / oh);
-            for (int ox = 0; ox < ow; ox++) {
-                int x0 = ox * w / ow, x1 = Math.max(x0 + 1, (ox + 1) * w / ow);
-                long sr = 0, sg = 0, sb = 0; int cnt = 0;
-                for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
-                    int i = y * w + x; sr += r[i]; sg += g[i]; sb += b[i]; cnt++;
-                }
-                int o = oy * ow + ox;
-                out[0][o] = (int) (sr / cnt); out[1][o] = (int) (sg / cnt); out[2][o] = (int) (sb / cnt);
-            }
-        }
-        return out;
     }
 
     /** 可分离均值模糊，多遍近似高斯；边缘按最近像素延伸。 */
