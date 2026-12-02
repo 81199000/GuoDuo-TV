@@ -259,28 +259,8 @@ public final class Repo {
         return PLAY_CACHE.get(vid);
     }
 
-    /** 上游限流（取播放地址返回空 / 设备注册拿不到身份）：冷却期内所有取播放地址的请求直接失败，不再打上游。 */
-    public static final class Throttled extends java.io.IOException {
-        public final long waitMs;
-        Throttled(long waitMs, String detail) { super("红果限流 " + detail); this.waitMs = waitMs; }
-    }
-    private static final long[] THROTTLE_MS = {30_000L, 90_000L, 180_000L, 300_000L};   // 上游限流一般持续几分钟，期间再请求会续期
-    private static long throttleUntil;
-    private static int throttleHits;
-
-    /** 剩余冷却时间（毫秒），0 = 可以请求。 */
-    public static synchronized long throttleWaitMs() {
-        return Math.max(0L, throttleUntil - android.os.SystemClock.elapsedRealtime());
-    }
-
-    private static boolean isThrottleSignal(String m) {
-        return m != null && (m.contains("返回空响应") || m.contains("有效身份") || m.contains("设备注册") || m.contains("播放模型获取失败"));
-    }
-
     public static List<Gear> play(String vid, int deviceLevel) throws Exception {
         if (vid == null || vid.isEmpty()) return Collections.emptyList();
-        long wait = throttleWaitMs();
-        if (wait > 0 && !OtherSources.is(vid)) throw new Throttled(wait, "冷却中");
         if (OtherSources.is(vid)) {
             List<Gear> o = OtherSources.play(vid);
             synchronized (Repo.class) { if (!o.isEmpty()) { PLAY_CACHE.put(vid, o); PLAY_CACHE_TS.put(vid, android.os.SystemClock.elapsedRealtime()); } }
@@ -292,21 +272,7 @@ public final class Repo {
         }
         JSONObject req = new JSONObject().put("vid", vid);
         if (forceFresh) req.put("fresh", true);
-        JSONObject res;
-        try {
-            res = CoreBridge.call("play", req);
-        } catch (java.io.IOException e) {
-            if (!isThrottleSignal(e.getMessage())) throw e;
-            long ms;
-            synchronized (Repo.class) {
-                ms = THROTTLE_MS[Math.min(THROTTLE_MS.length - 1, throttleHits++)];
-                throttleUntil = android.os.SystemClock.elapsedRealtime() + ms;
-                FRESH_PLAY_VIDS.remove(vid);   // 冷却后先用缓存的身份，不立刻重新注册
-            }
-            android.util.Log.w("GDFEED", "play throttled hits=" + throttleHits + " coolMs=" + ms + " " + e.getMessage());
-            throw new Throttled(ms, e.getMessage());
-        }
-        synchronized (Repo.class) { throttleHits = 0; }
+        JSONObject res = CoreBridge.call("play", req);
         JSONArray arr = res.optJSONArray("gears");
         List<Gear> out = new ArrayList<>();
         String base = CoreBridge.mediaBaseUrl();

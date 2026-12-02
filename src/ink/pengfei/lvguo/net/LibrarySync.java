@@ -72,30 +72,8 @@ public final class LibrarySync implements Store.Sync {
         SYNC_POOL.execute(LibrarySync::pullSyncInternal);
     }
 
-    /** 云端进度上报节流：同一部剧同一集 60s 最多报一次；本地进度照常每 5s 落盘不受影响。 */
-    private static final long UPLOAD_GAP_MS = 60_000L;
-    private static final java.util.Map<String, long[]> LAST_UPLOAD = new java.util.HashMap<>();   // seriesId → {时刻, 集}
-    private static final java.util.Map<String, Object[]> HELD = new java.util.LinkedHashMap<>();  // 节流期内最新一条，等下次补报
-
-    /** 暂停 / 退出 / 换剧时把节流期内攒着的最新进度补报上去。 */
     public static void flushProgress() {
-        List<Object[]> due;
-        synchronized (LibrarySync.class) {
-            due = new ArrayList<>(HELD.values());
-            HELD.clear();
-            long now = android.os.SystemClock.elapsedRealtime();
-            for (Object[] a : due) LAST_UPLOAD.put((String) a[0], new long[]{now, (Integer) a[2]});
-        }
-        for (Object[] a : due) upload((String) a[0], (String) a[1], (Integer) a[2], (Integer) a[3], (Integer) a[4]);
-    }
-
-    private static void upload(String seriesId, String vid, int episodeIndex, int positionMs, int durationMs) {
-        SYNC_POOL.execute(() -> {
-            try {
-                Account.uploadProgress(seriesId, vid, episodeIndex, positionMs, durationMs, 0);
-                android.util.Log.i("GDFEED", "report ok series=" + seriesId + " ep=" + episodeIndex + " pos=" + positionMs);
-            } catch (Throwable e) { android.util.Log.i("GDFEED", "report fail series=" + seriesId + " " + e.getClass().getSimpleName()); }
-        });
+        // Core 每次接收 progress.report 时即已同步落盘与排队上云
     }
 
     public static synchronized String historyClearStatus(long id) {
@@ -107,13 +85,19 @@ public final class LibrarySync implements Store.Sync {
         long gen = Session.generation();
         try {
             List<Account.Entry> hist = Account.history(120);
+            android.util.Log.i("GDSYNC", "history pulled n=" + hist.size() + " logged=" + Session.loggedIn()
+                    + " top=" + (hist.isEmpty() ? "-" : hist.get(0).seriesId + "@" + hist.get(0).time)
+                    + " genOk=" + (gen == Session.generation()));
             Store.replaceFromCloudIfCurrent("history", hist, gen);
             if (Session.loggedIn()) {
                 List<Account.Entry> favs = Account.favorites();
+                android.util.Log.i("GDSYNC", "favorites pulled n=" + favs.size());
                 Store.replaceFromCloudIfCurrent("fav", favs, gen);
             }
             ok = true;
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            android.util.Log.w("GDSYNC", "pull failed " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
         // 云端历史 / 收藏写回本地后通知可见页面重画（首页「继续观看」靠这个刷新）
         Store.notifyChanged();
 
@@ -157,21 +141,11 @@ public final class LibrarySync implements Store.Sync {
     @Override
     public void progress(String seriesId, String vid, int episodeIndex, int positionMs, int durationMs) {
         if (OtherSources.is(seriesId)) return;
-        boolean now;
-        List<Object[]> others = new ArrayList<>();
-        synchronized (LibrarySync.class) {
-            long t = android.os.SystemClock.elapsedRealtime();
-            long[] last = LAST_UPLOAD.get(seriesId);
-            now = last == null || last[1] != episodeIndex || t - last[0] >= UPLOAD_GAP_MS;
-            // 换到别的剧了：上一部攒着的最终进度先补报
-            for (java.util.Iterator<java.util.Map.Entry<String, Object[]>> it = HELD.entrySet().iterator(); it.hasNext(); ) {
-                java.util.Map.Entry<String, Object[]> e = it.next();
-                if (!e.getKey().equals(seriesId)) { others.add(e.getValue()); LAST_UPLOAD.put(e.getKey(), new long[]{t, (Integer) e.getValue()[2]}); it.remove(); }
-            }
-            if (now) { LAST_UPLOAD.put(seriesId, new long[]{t, episodeIndex}); HELD.remove(seriesId); }
-            else HELD.put(seriesId, new Object[]{seriesId, vid, episodeIndex, positionMs, durationMs});
-        }
-        for (Object[] a : others) upload((String) a[0], (String) a[1], (Integer) a[2], (Integer) a[3], (Integer) a[4]);
-        if (now) upload(seriesId, vid, episodeIndex, positionMs, durationMs);
+        SYNC_POOL.execute(() -> {
+            try {
+                Account.uploadProgress(seriesId, vid, episodeIndex, positionMs, durationMs, 0);
+                android.util.Log.i("GDFEED", "report ok series=" + seriesId + " ep=" + episodeIndex + " pos=" + positionMs);
+            } catch (Throwable e) { android.util.Log.i("GDFEED", "report fail series=" + seriesId + " " + e.getClass().getSimpleName()); }
+        });
     }
 }
