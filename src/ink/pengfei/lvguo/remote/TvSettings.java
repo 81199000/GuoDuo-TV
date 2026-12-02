@@ -106,7 +106,7 @@ public final class TvSettings {
                         choice("quality", "默认画质", QUALITY, qualityIndex(), null),
                         toggle("autoplay", "自动连播", App.prefs().getBoolean("autoplay_next", true), null),
                         toggle("speedlock", "保持倍速", App.prefs().getBoolean("speed_lock", false), null),
-                        choice("ambient", "环境光", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), "竖屏剧用画面模糊铺满两侧，整屏像一块横屏"),
+                        choice("ambient", "环境光", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), "竖屏剧把画面边缘实时延展到两侧，整屏像一块横屏"),
                         toggle("home_preview", "首页预告", App.prefs().getBoolean("home_preview", true), "焦点停在一部剧上，大海报直接静音播放")))
                 .put(group("弹幕", null,
                         toggle("dm_on", "弹幕显示", DanmakuView.enabled(), null),
