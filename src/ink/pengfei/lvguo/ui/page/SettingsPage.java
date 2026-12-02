@@ -181,7 +181,7 @@ public class SettingsPage extends Page {
                 choiceOnOff(row, "保持倍速", "换集后沿用倍速", App.prefs().getBoolean("speed_lock", false),
                         on -> App.prefs().edit().putBoolean("speed_lock", on).apply())));
         play.items.add(new Item("ambient", "环境光", () -> ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS[ink.pengfei.lvguo.ui.widget.AmbientLight.level()], row ->
-                TvDialog.choose(host, "环境光", "竖屏剧两侧用画面颜色铺一层柔光", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), row, i -> {
+                TvDialog.choose(host, "环境光", "竖屏剧把画面的光投到两侧，像屏幕照在墙上", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), row, i -> {
                     App.prefs().edit().putInt(ink.pengfei.lvguo.ui.widget.AmbientLight.KEY, i).apply(); host.applyAmbient(); refreshRows(); })));
         play.items.add(new Item("home_preview", "首页预告", () -> App.prefs().getBoolean("home_preview", true) ? "开启" : "关闭", row ->
                 choiceOnOff(row, "首页预告", "焦点停在一部剧上，大海报直接静音播放第 1 集", App.prefs().getBoolean("home_preview", true),
