@@ -17,6 +17,7 @@ import ink.pengfei.lvguo.model.Episode;
 import ink.pengfei.lvguo.model.Gear;
 import ink.pengfei.lvguo.net.Repo;
 import ink.pengfei.lvguo.store.Store;
+import ink.pengfei.lvguo.store.FeedRecent;
 import ink.pengfei.lvguo.ui.IconView;
 import ink.pengfei.lvguo.ui.Ui;
 import android.media.MediaPlayer;
@@ -547,10 +548,12 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         });
     }
     private boolean feedHadHistory, feedHistoryCommitted;
+    private static final int FEED_REPORT_MS=10_000;
     private boolean feedCanRecordHistory(int epIndex, int posMs, int durMs) {
         if (!feedMode) return true;
-        // 刷剧模式：只看第 1 集（未进第 2 集）绝不入历史记录，避免刷剧把历史记录弄乱；已有历史或进入第 2 集才记录。
-        if (feedHistoryCommitted || feedHadHistory || epIndex >= 1) {
+        // 刷剧模式：第 1 集看满 10 秒才入历史并上报红果（推荐靠它知道你看过什么，否则每次都推同一批）；
+        // 一闪而过的不记，免得把历史弄乱。已有历史或进入第 2 集照常记录。
+        if (feedHistoryCommitted || feedHadHistory || epIndex >= 1 || posMs >= FEED_REPORT_MS) {
             feedHistoryCommitted = true;
             return true;
         }
@@ -2931,6 +2934,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private boolean feedMode,feedReturn,feedSwitching,feedLoading,feedMore=true;
     private final List<ink.pengfei.lvguo.model.Series> feedList=new ArrayList<>();
     private final java.util.Set<String> feedSeen=new java.util.HashSet<>();
+    private int feedEmptyPages;
+    private static final int FEED_MAX_EMPTY_PAGES=4;
     private int feedIndex=-1,feedCursor,feedWant=-1,feedWantDir=1,feedErrors;
     private long feedSwitchedAt;
     private FrameLayout feedLayer,feedMask;
@@ -3088,7 +3093,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     /** 拉一页推荐；首次拉到后直接开播第一部。 */
     private void loadFeed(){
         if(feedLoading || !feedMore)return;
-        feedLoading=true;final int offset=feedCursor;final boolean first=feedList.isEmpty();
+        feedLoading=true;final int offset=feedCursor;final boolean first=feedList.isEmpty() && feedEmptyPages==0;
         if(first)setLoading(true,"正在准备刷剧…");
         App.io().execute(()->{
             ink.pengfei.lvguo.net.Browse.Result page=null;Exception failure=null;
@@ -3105,11 +3110,22 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 }
                 int before=feedList.size();
                 List<String> addedIds=new ArrayList<>();
-                for(ink.pengfei.lvguo.model.Series item:result.items)if(item.seriesId!=null && feedSeen.add(item.seriesId)){
+                // 连续好几页全是刷过的：放宽「最近刷过」这一条，免得刷到底（看过历史的始终不进）
+                boolean relax=feedEmptyPages>=FEED_MAX_EMPTY_PAGES;
+                int skipped=0;
+                for(ink.pengfei.lvguo.model.Series item:result.items){
+                    if(item.seriesId==null || feedSeen.contains(item.seriesId))continue;
+                    if(Store.watched(item.seriesId)!=null || (!relax && FeedRecent.has(item.seriesId))){skipped++;continue;}
+                    feedSeen.add(item.seriesId);
                     feedList.add(item);
                     if(!first || feedList.size()>1)addedIds.add(item.seriesId);
                 }
-                feedCursor=result.next;feedMore=result.more && feedList.size()>before;
+                boolean grew=feedList.size()>before;
+                feedEmptyPages=grew?0:feedEmptyPages+1;
+                android.util.Log.i("GDFEED","page items="+result.items.size()+" added="+(feedList.size()-before)+" skipped="+skipped+" emptyRun="+feedEmptyPages+" relax="+relax);
+                feedCursor=result.next;feedMore=result.more && (grew || feedEmptyPages<=FEED_MAX_EMPTY_PAGES);
+                if(!grew && feedMore){loadFeed();return;}   // 这页全被过滤：直接拉下一页
+                if(feedList.isEmpty()){showError(sequence,ink.pengfei.lvguo.media.PlaybackError.of(ink.pengfei.lvguo.media.PlaybackError.Kind.SERIES,new Exception("推荐暂时没有新剧")));return;}
                 if(!addedIds.isEmpty())App.io().execute(()->Repo.prefetch(addedIds));
                 if(feedIndex<0 && !feedList.isEmpty())feedShow(0,0);
                 else if(feedWant>=0){int want=feedWant,dir=feedWantDir;feedWant=-1;if(want<feedList.size())feedShow(want,dir);else notice("没有更多了");}
@@ -3144,12 +3160,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(target-1>=0)ink.pengfei.lvguo.img.ImageLoader.preload(feedList.get(target-1).cover,1080);
         final android.content.Intent intent=new android.content.Intent(this,PlayerActivity.class);
         intent.putExtra(EXTRA_SERIES,next.seriesId).putExtra(EXTRA_TITLE,next.title).putExtra(EXTRA_COVER,next.cover).putExtra(EXTRA_INDEX,0);
-        // 看过的剧接着上次的那一集
-        Store.Item seen=Store.watched(next.seriesId);
-        if(seen!=null){
-            intent.putExtra(EXTRA_INDEX,seen.episodeIndex).putExtra("position_ms",(int)seen.positionMs);
-            if(seen.vid!=null && !seen.vid.isEmpty())intent.putExtra(EXTRA_VID,seen.vid).putExtra(EXTRA_EPISODE_NO,seen.lastEpisode);
-        }
+        // 推荐和官方一样总从第 1 集开始，不接着上次看（看过的剧在拉取时已经过滤掉）
+        FeedRecent.mark(next.seriesId);
         final int token=++feedSwitchToken;
         cancelSlideTransition();
         clearOutgoingFrame();

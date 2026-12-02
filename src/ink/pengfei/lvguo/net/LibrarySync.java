@@ -138,7 +138,8 @@ public final class LibrarySync implements Store.Sync {
         SYNC_POOL.execute(() -> {
             try {
                 Account.uploadProgress(seriesId, vid, episodeIndex, positionMs, durationMs, 0);
-            } catch (Throwable ignored) {}
+                android.util.Log.i("GDFEED", "report ok series=" + seriesId + " ep=" + episodeIndex + " pos=" + positionMs);
+            } catch (Throwable e) { android.util.Log.i("GDFEED", "report fail series=" + seriesId + " " + e.getClass().getSimpleName()); }
         });
     }
 }

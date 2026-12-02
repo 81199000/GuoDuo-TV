@@ -84,7 +84,8 @@ public final class Account {
             if (item.title != null) p.put("title", item.title);
             if (item.cover != null) p.put("cover", item.cover);
         }
-        CoreBridge.call("progress.report", p);
+        JSONObject res = CoreBridge.call("progress.report", p);
+        android.util.Log.i("GDFEED", "progress.report -> localOnly=" + (res != null && res.optBoolean("localOnly", false)));
     }
 
     public static void reportHistory(String seriesId, String title, String vid, int episodeIndex,

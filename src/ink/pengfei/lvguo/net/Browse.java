@@ -92,6 +92,7 @@ public final class Browse {
         String sess = res.optString("session", r.session);
         if (sess.isEmpty() && st != null) sess = st[1];
         feedState.put(ch, new String[]{cell, sess});
+        android.util.Log.i("GDFEED", "foryou ch=" + ch + " first=" + first + " offset=" + offset + " n=" + r.items.size() + " next=" + r.next + " more=" + r.more);
         return r;
     }
 
