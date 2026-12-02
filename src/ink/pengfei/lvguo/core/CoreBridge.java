@@ -58,8 +58,11 @@ public final class CoreBridge {
             cfg.put("dataDir", ctx.getFilesDir().getAbsolutePath());
             cfg.put("hostKind", "android-tv");
             cfg.put("lowMemory", true);
-            // GuoDuo：核心只随安装包更新，不从上游作者的服务器拉取热更新
-            cfg.put("updateMode", "disabled");
+            // 核心热更新走自家下载站（地址编进核心），这里只透传用户在设置里改过的渠道
+            String mode = prefs.getString(PREF_UPDATE_MODE, "");
+            String customUrl = prefs.getString(PREF_UPDATE_URL, "");
+            if (mode != null && !mode.isEmpty()) cfg.put("updateMode", mode);
+            if (customUrl != null && !customUrl.isEmpty()) cfg.put("customUpdateUrl", customUrl);
         } catch (Exception ignored) {}
 
         String raw = nativeInit(cfg.toString());

@@ -179,14 +179,14 @@ public final class CoreLoader {
     static boolean isNewer(String candidate, String current) {
         int[] a = versionParts(candidate);
         int[] b = versionParts(current);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             if (a[i] != b[i]) return a[i] > b[i];
         }
         return false;
     }
 
     private static int[] versionParts(String v) {
-        int[] out = new int[]{0, 0, 0};
+        int[] out = new int[]{0, 0, 0, 0};
         if (v == null) return out;
         String head = v.trim();
         if (head.startsWith("v") || head.startsWith("V")) head = head.substring(1);
@@ -194,7 +194,7 @@ public final class CoreLoader {
         if (cut < 0) cut = head.indexOf('+');
         if (cut >= 0) head = head.substring(0, cut);
         String[] parts = head.split("\\.");
-        for (int i = 0; i < 3 && i < parts.length; i++) {
+        for (int i = 0; i < 4 && i < parts.length; i++) {
             try {
                 out[i] = Integer.parseInt(parts[i].trim());
             } catch (Throwable ignored) {

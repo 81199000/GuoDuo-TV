@@ -183,6 +183,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             try{
                 if(!isFinishing()&&!ink.pengfei.lvguo.care.RestMode.isResting()){
                     ink.pengfei.lvguo.update.UpdateManager.onHomeResume(this);
+                    ink.pengfei.lvguo.core.CoreUpdateManager.onHomeResume(this);
                 }
             }catch(Throwable ignored){}
         });}catch(Throwable ignored){}

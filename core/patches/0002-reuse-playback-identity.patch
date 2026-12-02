@@ -1,8 +1,8 @@
 diff --git a/core/src/upstream/content.rs b/core/src/upstream/content.rs
-index f020e2c..68a7065 100644
+index 8eab53f..d4fdf46 100644
 --- a/core/src/upstream/content.rs
 +++ b/core/src/upstream/content.rs
-@@ -247,7 +247,7 @@ impl Gear {
+@@ -245,7 +245,7 @@ impl Gear {
      }
  }
  
@@ -11,7 +11,7 @@ index f020e2c..68a7065 100644
  struct MiniReelDevice {
      device_id: String,
      install_id: String,
-@@ -2364,7 +2364,11 @@ impl Content {
+@@ -2362,7 +2362,11 @@ impl Content {
          out
      }
  
@@ -23,7 +23,7 @@ index f020e2c..68a7065 100644
          let mut g = self.playback_identity.lock().await;
          if !force_refresh {
              if let Some((dev, exp)) = &*g {
-@@ -2372,9 +2376,25 @@ impl Content {
+@@ -2370,9 +2374,25 @@ impl Content {
                      return Ok(dev.clone());
                  }
              }

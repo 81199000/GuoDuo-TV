@@ -268,7 +268,10 @@ public class SettingsPage extends Page {
             ink.pengfei.lvguo.update.UpdateManager.onItemClick(host);
             row.postDelayed(this::refreshRows, 1500);
         }));
-        about.items.add(new Item("core", "播放核心", ink.pengfei.lvguo.core.CoreBridge::version, null));
+        about.items.add(new Item("core", "播放核心", ink.pengfei.lvguo.core.CoreUpdateManager::statusLabel, row -> {
+            ink.pengfei.lvguo.core.CoreUpdateManager.onItemClick(host);
+            row.postDelayed(this::refreshRows, 1500);
+        }));
         about.items.add(new Item("about", "关于软件", () -> version, row -> host.openList(new AboutPage())));
         sections.add(about);
     }
