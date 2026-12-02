@@ -413,6 +413,20 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private ink.pengfei.lvguo.ui.widget.GlassMenu.Item menuSpeed,menuQuality,menuDanmaku,menuFavorite;
     private LinearLayout seekBar;
     private TextView seekTime;
+    /** 设置「播放时显示时间」：画面右上角常驻当前时间。 */
+    private TextView clockView;
+    /** 设置「进度条常驻」：画面最底边一条细进度线（胶囊进度条出现时让位）。 */
+    private FrameLayout miniBar;private View miniFill;
+    public static final String PREF_CLOCK="player_clock",PREF_PINNED_PROGRESS="player_progress_pinned";
+    static boolean clockEnabled(){return App.prefs().getBoolean(PREF_CLOCK,false);}
+    static boolean progressPinned(){return App.prefs().getBoolean(PREF_PINNED_PROGRESS,false);}
+    private final Runnable clockTick=new Runnable(){public void run(){
+        if(clockView==null)return;
+        clockView.setText(new java.text.SimpleDateFormat("HH:mm",Locale.CHINA).format(new java.util.Date()));
+        ui.removeCallbacks(this);
+        // 对齐到下一分钟
+        ui.postDelayed(this,60_000L-System.currentTimeMillis()%60_000L+50);
+    }};
     private FrameLayout pauseBadge;
     /** 长按确定键 2 秒开的 2 倍速：记下开之前的速度，再长按一次恢复。-1 = 没开。 */
     private float boostRestore=-1f;
@@ -422,7 +436,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(seekBar==null || seekBar.getVisibility()!=View.VISIBLE)return;
         if(paused && prepared && !ended && !failed)return;   // 暂停时一直显示
         seekBar.animate().cancel();
-        seekBar.animate().alpha(0f).setDuration(200).withEndAction(()->{if(seekBar.getAlpha()==0f)seekBar.setVisibility(View.GONE);}).start();
+        seekBar.animate().alpha(0f).setDuration(200).withEndAction(()->{if(seekBar.getAlpha()==0f)seekBar.setVisibility(View.GONE);refreshMiniBar();}).start();
     };
 
     private void buildGlassChrome(){
@@ -438,6 +452,19 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         seekBar.setVisibility(View.GONE);
         root.addView(seekBar,sbLp);
 
+        miniBar=new FrameLayout(this);miniBar.setBackgroundColor(0x33FFFFFF);
+        miniFill=new View(this);miniFill.setBackgroundColor(Ui.PRIMARY);miniFill.setPivotX(0);miniFill.setScaleX(0f);
+        miniBar.addView(miniFill,new FrameLayout.LayoutParams(-1,-1));
+        miniBar.setVisibility(View.GONE);
+        root.addView(miniBar,new FrameLayout.LayoutParams(-1,dp(3),Gravity.BOTTOM));
+
+        clockView=text("",20,0xF2FFFFFF,true);clockView.setFontFeatureSettings("tnum");
+        clockView.setShadowLayer(dp(6),0,dp(1),0x99000000);
+        FrameLayout.LayoutParams ckLp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+        ckLp.topMargin=dp(20);ckLp.rightMargin=dp(32);
+        clockView.setVisibility(View.GONE);
+        root.addView(clockView,ckLp);
+
         // 暂停标：画面正中一个玻璃圆
         pauseBadge=new FrameLayout(this);
         pauseBadge.setBackground(Ui.liquidGlass(this,40));
@@ -448,7 +475,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
 
         // 右侧液态玻璃菜单：选集 / 倍速 / 画质 / 弹幕 / 收藏 / 返回
         glassMenu=new ink.pengfei.lvguo.ui.widget.GlassMenu(this);
-        glassMenu.add(IconView.EPISODES,"选集",this::openSeriesDetail);
+        glassMenu.add(IconView.EPISODES,"选集",this::menuEpisodes);
         menuSpeed=glassMenu.add(IconView.PLAY_CIRCLE,"倍速",this::openSpeed);
         menuQuality=glassMenu.add(IconView.QUALITY,"画质",this::openQuality);
         menuDanmaku=glassMenu.add(IconView.DANMAKU,"弹幕",this::menuDanmaku);
@@ -473,9 +500,29 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         ui.removeCallbacks(seekBarHide);
         seekBar.animate().cancel();
         if(seekBar.getVisibility()!=View.VISIBLE){seekBar.setAlpha(0f);seekBar.setVisibility(View.VISIBLE);}
-        seekBar.bringToFront();
+        seekBar.bringToFront();refreshMiniBar();
         seekBar.animate().alpha(1f).setDuration(140).start();
         if(!paused)ui.postDelayed(seekBarHide,2500);
+    }
+    /** 按设置刷新右上角时间和常驻进度条（首帧、回前台、回到推荐、改完设置后调用）。 */
+    private void applyOverlayPrefs(){
+        if(clockView!=null){
+            boolean show=clockEnabled() && foreground && !feedMasked && !failed;
+            clockView.setVisibility(show?View.VISIBLE:View.GONE);
+            ui.removeCallbacks(clockTick);
+            if(show){clockView.bringToFront();clockTick.run();}
+        }
+        refreshMiniBar();
+    }
+    /** 常驻细进度条：贴在画面最底边的一条细线；胶囊进度条出现时让位，胶囊收起后再显示。 */
+    private void refreshMiniBar(){
+        if(miniBar==null)return;
+        boolean show=progressPinned() && prepared && firstFrame && !failed && foreground && !feedMasked
+                && (seekBar==null || seekBar.getVisibility()!=View.VISIBLE);
+        int v=show?View.VISIBLE:View.GONE;
+        if(miniBar.getVisibility()==v)return;
+        miniBar.setVisibility(v);
+        if(show)miniBar.bringToFront();
     }
     private void hideSeekBarSoon(long delay){ui.removeCallbacks(seekBarHide);ui.postDelayed(seekBarHide,delay);}
     /** 确定键短按：暂停 / 继续；暂停时显示进度条和暂停标。 */
@@ -498,7 +545,17 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void menuDanmaku(){
         openDanmaku();
     }
-    /** 菜单「选集」：进入这部剧的详情页。 */
+    /** 菜单「选集」：在播放页上直接弹出选集面板（选哪集就地换集，不离开播放）；剧集还没载入时退回详情页。 */
+    private void menuEpisodes(){
+        if(episodes!=null && !episodes.isEmpty() && !degraded){
+            openEpisodes();
+            // 选集面板关掉后回到画面本身，不再把右侧菜单弹回来
+            episodeChromeBefore=false;
+            return;
+        }
+        openSeriesDetail();
+    }
+    /** 选集数据不全时的兜底：进入这部剧的详情页。 */
     private void openSeriesDetail(){
         if(seriesId==null || seriesId.isEmpty()){notice("剧集信息还在加载");return;}
         hideChrome();
@@ -1265,7 +1322,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         }
         sw("videoReady reason="+reason+" cover="+(switchCover!=null&&switchCover.getVisibility()==View.VISIBLE)+" mask="+(incomingMask!=null&&incomingMask.getVisibility()==View.VISIBLE)+" outgoing="+(outgoingFrame!=null&&outgoingFrame.getVisibility()==View.VISIBLE));
         if(curtainUp){final int ct=curtainToken;final long since=android.os.SystemClock.elapsedRealtime();ui.post(()->revealWhenVisible(ct,since));}
-        firstFrame=true;buffering=false;feedErrors=0;decodeBusyRetries=0;media.setVolume(1f,1f);setLoading(false,null);hideEpisodeCard();paintFeedActions();
+        firstFrame=true;buffering=false;feedErrors=0;decodeBusyRetries=0;media.setVolume(1f,1f);setLoading(false,null);hideEpisodeCard();paintFeedActions();applyOverlayPrefs();
         // 取消延时封面（或淡出已展示的封面）；若还在推拉滑入中则淡出黑遮罩直接露出新剧视频
         int slideDir=pendingSlideDir;pendingSlideDir=0;
         if(switchCover!=null && switchCover.getVisibility()==View.VISIBLE){
@@ -1378,6 +1435,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 int duration=player.getDuration(),position=firstFrame?player.getCurrentPosition():startupPosition;
                 if(duration>0)lastKnownDuration=duration;
                 if(duration>0 && seekPreview<0) timeline.setProgress((int)(position*1000L/duration));
+                if(miniFill!=null && duration>0)miniFill.setScaleX(Math.max(0f,Math.min(1f,position/(float)duration)));
+                refreshMiniBar();
                 if(seekPreview<0)setTimes(position,duration);
                 refreshFeedInfo();
                 // 片尾「即将播放」倒计时卡已按需求去掉，播完直接连播下一集
@@ -2606,7 +2665,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         hideSwitchCover(true);   // 出错就别让过场封面盖住错误页
         hideEpisodeCard();hideUpNext();closeEpisodes();
         chromeVisible=false;ui.removeCallbacks(hideTask);top.setVisibility(View.INVISIBLE);deck.setVisibility(View.INVISIBLE);
-        if(glassMenu!=null)glassMenu.hide();if(seekBar!=null)seekBar.setVisibility(View.GONE);if(pauseBadge!=null)pauseBadge.setVisibility(View.GONE);
+        if(glassMenu!=null)glassMenu.hide();if(seekBar!=null)seekBar.setVisibility(View.GONE);if(pauseBadge!=null)pauseBadge.setVisibility(View.GONE);applyOverlayPrefs();
         setLoading(false,null);centerToggle.setVisibility(View.INVISIBLE);
         ink.pengfei.lvguo.media.PlaybackDiagnostics.event("error_shown",error.kind+" "+error.detail);
         ink.pengfei.lvguo.remote.PlaybackControl.error(error.title(),error.message());
@@ -2724,6 +2783,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void resumePlayback(){
         if(ink.pengfei.lvguo.care.RestMode.enforce(this))return;
         foreground=true;
+        applyOverlayPrefs();
         if(ambient!=null){ambient.applyLevel();ambient.setLetterboxed(letterboxed);}
         ui.removeCallbacks(careTick);ui.post(careTick);
         if(loadingRequested){ui.removeCallbacks(delayedLoading);ui.postDelayed(delayedLoading,failed?0:Math.max(0,1000-(android.os.SystemClock.elapsedRealtime()-loadingStartedAt)));}
@@ -2751,7 +2811,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         savePlaybackPosition();
         ink.pengfei.lvguo.net.LibrarySync.flushProgress();
         foreground=false;ui.removeCallbacks(delayedLoading);
-        ui.removeCallbacks(loadingTick);
+        ui.removeCallbacks(loadingTick);applyOverlayPrefs();
         ink.pengfei.lvguo.media.PlaybackDiagnostics.event("lifecycle_pause","player="+(player!=null)+" prepared="+prepared+" live="+ink.pengfei.lvguo.media.CompatMediaPlayer.liveCount());
         // Native startup can temporarily be stopped while the user's intent is still play.
         resumeAfterPause=!paused && !ended && !failed && !commentsOpen;
@@ -2956,6 +3016,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void setFeedMask(boolean masked){
         if(!isEmbeddedPlaybackHost() || feedMask==null)return;
         feedMasked=masked;
+        applyOverlayPrefs();
         if(masked){
             hideChrome();
             root.setFocusable(false);root.setFocusableInTouchMode(false);
