@@ -19,6 +19,8 @@ import ink.pengfei.lvguo.App;
  * 贴边处只轻糊、和画面边缘同一高度同一颜色，越往外越糊越暗，整屏像一块横屏。
  * 每 ~66ms 取一张小图（约 15 帧/秒），后台线程算好左右两张小图直接替换，加一点帧间平滑防抖；画面基本没变就不重画，省 GPU。
  * 只在画面没铺满屏幕（左右有黑边）时工作；横屏铺满时淡出并停止取帧。
+ * 另有一层 {@link #edgeCover()} 叠在视频层上面，往画面里多盖 EDGE_DP：
+ * 视频层最外几列常带解码补边 / 缩放锐化过冲，贴着环境光会显成一闪一闪的亮线。
  */
 public final class AmbientLight extends View {
     public static final String KEY = "ambient_level";
@@ -30,6 +32,8 @@ public final class AmbientLight extends View {
     /** 取帧小图宽；每侧输出 SIDE 列；取画面外侧 STRIP 宽度拉伸；帧间平滑权重 */
     private static final int CAP_W = 36, SIDE = 32;
     private static final float STRIP = 0.3f, SMOOTH = 0.45f, STILL = 1.5f, CUT = 24f;
+    /** 往画面内侧多盖的宽度（dp），用贴边那一列的颜色铺 */
+    private static final float EDGE_DP = 3f;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private HandlerThread thread;
@@ -41,7 +45,7 @@ public final class AmbientLight extends View {
     private Frame cur;
 
     /** 两侧各一张小图 + 平滑用的累计值。 */
-    static final class Frame { Bitmap left, right; float[] acc; }
+    static final class Frame { Bitmap left, right, edgeL, edgeR; float[] acc; }
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF dst = new RectF();
 
@@ -154,6 +158,54 @@ public final class AmbientLight extends View {
         cur = f;
         if (first) { animate().cancel(); animate().alpha(1f).setDuration(300).start(); }
         invalidate();
+        if (cover != null) cover.invalidate();
+    }
+
+    private View cover;
+
+    /** 盖住画面左右最外几列的细条，必须加在视频层之后（视频层会把画在它前面的内容挖空）。显隐、透明度跟随本层。 */
+    public View edgeCover() {
+        if (cover == null) {
+            cover = new View(getContext()) {
+                @Override protected void onDraw(Canvas c) { drawEdges(c); }
+            };
+            cover.setFocusable(false);
+            cover.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            cover.setWillNotDraw(false);
+        }
+        return cover;
+    }
+
+    @Override public void setVisibility(int v) { super.setVisibility(v); if (cover != null) cover.invalidate(); }
+
+    @Override public void invalidate() { super.invalidate(); if (cover != null) cover.invalidate(); }
+
+    /** 贴边那一列横向拉宽，盖在画面最外 EDGE_DP 上；颜色就是环境光贴边的颜色，看不出接缝。 */
+    public void drawEdges(Canvas c) {
+        Frame f = cur;
+        if (f == null || source == null || getVisibility() != VISIBLE) return;
+        float a = getAlpha();
+        if (a <= 0f) return;
+        // 换剧遮罩（夹在本层和视频层之间）露着时不画，否则黑幕上会留两条细边
+        if (getParent() instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) getParent();
+            int from = g.indexOfChild(this), to = g.indexOfChild(source);
+            for (int i = from + 1; i < to; i++) {
+                View v = g.getChildAt(i);
+                if (v.getVisibility() == VISIBLE && v.getAlpha() > 0f) { cover.postInvalidateDelayed(100); return; }
+            }
+        }
+        // 本层淡入淡出走 animate()，不会回调 setAlpha：动画期间每帧重画跟上透明度
+        if (a < 1f) cover.postInvalidateOnAnimation();
+        paint.setAlpha(Math.round(a * 255));
+        float vl = source.getLeft(), vr = source.getRight(), vt = source.getTop(), vb = source.getBottom();
+        if (vr - vl <= 0 || vb - vt <= 0) return;
+        float e = Math.min((vr - vl) / 8f, Math.max(4f, Math.round(EDGE_DP * getResources().getDisplayMetrics().density)));
+        dst.set(vr - e, vt, vr, vb);
+        c.drawBitmap(f.edgeR, null, dst, paint);
+        dst.set(vl, vt, vl + e, vb);
+        c.drawBitmap(f.edgeL, null, dst, paint);
+        paint.setAlpha(255);
     }
 
     @Override protected void onDraw(Canvas c) {
@@ -216,6 +268,9 @@ public final class AmbientLight extends View {
         Frame f = new Frame();
         f.left = Bitmap.createBitmap(l, SIDE, H, Bitmap.Config.ARGB_8888);
         f.right = Bitmap.createBitmap(r, SIDE, H, Bitmap.Config.ARGB_8888);
+        // 贴边一列单独成图：直接拿整图拉伸会被双线性采样串进外侧一列，接缝处发暗
+        f.edgeL = Bitmap.createBitmap(f.left, 0, 0, 1, H);
+        f.edgeR = Bitmap.createBitmap(f.right, 0, 0, 1, H);
         f.acc = out;
         return f;
     }

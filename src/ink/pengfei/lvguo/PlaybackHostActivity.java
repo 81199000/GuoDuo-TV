@@ -191,6 +191,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         ambient=new ink.pengfei.lvguo.ui.widget.AmbientLight(this);ambient.attach(surface);
         root.addView(ambient,new FrameLayout.LayoutParams(-1,-1));
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+        root.addView(ambient.edgeCover(),new FrameLayout.LayoutParams(-1,-1));
         // 换剧幕布：盖住视频层和环境光，换源 / 改尺寸都在幕后完成
         curtain=new android.widget.ImageView(this);
         curtain.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
