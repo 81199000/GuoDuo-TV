@@ -3,7 +3,9 @@ package ink.pengfei.lvguo.ui.widget;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -44,6 +46,10 @@ public final class AmbientLight extends View {
     static final class Frame { Bitmap left, right; float[] acc; }
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF dst = new RectF();
+    /** 接缝暗边：贴着画面压暗、往外渐隐。延展层贴边亮度和画面一样但更新慢半拍，没有暗边时交界会一闪一闪 */
+    private static final float SEAM_DP = 48f, SEAM_ALPHA = 0.6f;
+    private final Paint seamL = new Paint(), seamR = new Paint();
+    private float seamKeyL = Float.NaN, seamKeyR = Float.NaN;
 
     public AmbientLight(Context c) {
         super(c);
@@ -168,6 +174,12 @@ public final class AmbientLight extends View {
         dst.set(vl, vt, vl + vl, vb);
         c.drawBitmap(f.left, null, dst, paint);
         c.restore();
+        float sw = SEAM_DP * getResources().getDisplayMetrics().density;
+        int dark = Math.round(SEAM_ALPHA * 255) << 24;
+        if (vl != seamKeyL) { seamKeyL = vl; seamL.setShader(new LinearGradient(vl, 0, vl - sw, 0, dark, 0, Shader.TileMode.CLAMP)); }
+        if (vr != seamKeyR) { seamKeyR = vr; seamR.setShader(new LinearGradient(vr, 0, vr + sw, 0, dark, 0, Shader.TileMode.CLAMP)); }
+        c.drawRect(Math.max(0, vl - sw), vt, vl, vb, seamL);
+        c.drawRect(vr, vt, Math.min(getWidth(), vr + sw), vb, seamR);
     }
 
     // ---------------------------------------------------------------- 计算（后台线程，全是小图）
