@@ -974,10 +974,17 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     private Repo.Season followingSeason(String id,Repo.Detail detail)throws Exception {
         if(detail==null || !detail.multiSeason)return null;
+        List<Repo.Season> seasons=Repo.seasons(id,detail.relatedAlbumId);
+        int current=currentSeasonNumber(id,detail,seasons);
         Repo.Season found=null;
-        for(Repo.Season season:Repo.seasons(id,detail.relatedAlbumId))
-            if(season.number>detail.seasonIndex && season.episodes>0 && (found==null || season.number<found.number))found=season;
+        for(Repo.Season season:seasons)
+            if(season.number>current && season.episodes>0 && (found==null || season.number<found.number))found=season;
         return found;
+    }
+    /** 当前季号：优先按剧集 id 在季列表里对号（标题不带「第N季」时 seasonIndex 为 0），对不上再用 seasonIndex。 */
+    private static int currentSeasonNumber(String id,Repo.Detail detail,List<Repo.Season> seasons){
+        if(id!=null)for(Repo.Season season:seasons)if(id.equals(season.id))return season.number;
+        return detail.seasonIndex;
     }
     private void scheduleWarmup(final int seq){
         ui.postDelayed(new Runnable(){public void run(){
@@ -1622,9 +1629,11 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     /** 已公布但未上线（0 集）的下一季：季号比当前大、最近的那一个。 */
     private Repo.Season upcomingSeason(String id,Repo.Detail detail)throws Exception{
         if(detail==null || !detail.multiSeason)return null;
+        List<Repo.Season> seasons=Repo.seasons(id,detail.relatedAlbumId);
+        int current=currentSeasonNumber(id,detail,seasons);
         Repo.Season found=null;
-        for(Repo.Season season:Repo.seasons(id,detail.relatedAlbumId))
-            if(season.number>detail.seasonIndex && season.episodes<=0 && (found==null || season.number<found.number))found=season;
+        for(Repo.Season season:seasons)
+            if(season.number>current && season.episodes<=0 && (found==null || season.number<found.number))found=season;
         return found;
     }
     private void finishPlayback(boolean complete){
