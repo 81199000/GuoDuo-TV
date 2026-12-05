@@ -33,7 +33,7 @@
   // ------------------------------------------------------------ 小工具
   function remember(list) { (list || []).forEach(function (s) { var id = s.id || s.seriesId; if (id) cache[id] = Object.assign(cache[id] || {}, s); }); }
   function cleanup() { cleanups.splice(0).forEach(function (f) { try { f(); } catch (e) {} }); }
-  function title(t) { document.title = t ? t + ' - GuoDuo' : 'GuoDuo'; }
+  function title(t) { document.title = t ? t + ' - 果多' : '果多'; }
   function mount(h) { view.innerHTML = '<div class="page">' + h + '</div>'; return view.firstChild; }
   function head(t, sub) { return '<div class="ph"><h1 class="lt">' + t + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>'; }
   function empty(icon, h, sub, btn) { return '<div class="empty"><i>' + ic(icon) + '</i><b>' + esc(h) + '</b>' + (sub ? '<div>' + esc(sub) + '</div>' : '') + (btn || '') + '</div>'; }
@@ -1126,7 +1126,7 @@
         rg('dmOpacity', '不透明度', 0.2, 1, 0.05, pct) + rg('dmSpeed', '速度', 0.6, 1.8, 0.1, mul) + rg('dmSize', '字号', 0.7, 1.6, 0.1, pct);
       if (k === 'look') return pick('theme', '主题', '', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]);
       if (k === 'keys') return '<div class="skeys">' + [['/', '搜索'], ['空格 / K', '播放 / 暂停'], ['← →', '后退 / 前进 10 秒'], ['↑ ↓', '上一集 / 下一集'], ['滚轮', '切换剧集'], ['F', '全屏'], ['M', '静音'], ['D', '弹幕开关'], ['T', '选集面板'], ['Esc', '退出播放']].map(function (x) { return '<div><span>' + x[1] + '</span><kbd>' + x[0] + '</kbd></div>'; }).join('') + '</div>';
-      return row('GuoDuo', '第三方客户端，与红果短剧无关；不存储、不分发视频', '');
+      return row('果多', '第三方客户端，与红果短剧无关；不存储、不分发视频', '');
     }
     var root = mount('<div class="setp"><nav class="stoc">' + GROUPS.map(function (g) { return '<a href="#s-' + g[0] + '" data-to="' + g[0] + '">' + ic(g[2]) + '<span>' + g[1] + '</span></a>'; }).join('') + '</nav>' +
       '<div class="smain"><h1>设置</h1>' + GROUPS.map(function (g) { return '<section class="sgrp" id="s-' + g[0] + '"><h2>' + g[1] + '</h2><div class="scard" data-g="' + g[0] + '">' + groupBody(g[0]) + '</div></section>'; }).join('') + '</div></div>');
@@ -1707,7 +1707,7 @@
       // 上游取源失败时换 q 不会让同一集更容易取到源。
       if (S.gearVid !== ep.vid) { S.gearVid = ep.vid; S.gears = []; S.def = ''; }
       $('.tt', el).textContent = d.title; $('.ee', el).textContent = '第 ' + ep.index + ' 集 · 共 ' + d.episodes.length + ' 集';
-      document.title = (feed ? '刷剧 · ' : '') + '第 ' + ep.index + ' 集 · ' + d.title + ' - GuoDuo';
+      document.title = (feed ? '刷剧 · ' : '') + '第 ' + ep.index + ' 集 · ' + d.title + ' - 果多';
       syncFeedUI();
       if (fdCover) { fdCover.classList.remove('show'); fdCover.style.backgroundImage = cssUrl(LV.sized(ep.cover || d.cover, 720)); }
       var pe = $('.perr', el); if (pe) pe.remove(); var un = $('.upnext', el); if (un) un.remove(); clearTimeout(S.nextT);

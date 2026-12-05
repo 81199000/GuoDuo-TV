@@ -34,8 +34,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 果多首页（照 GuoDuo iOS 奈飞式首页 + 奈飞电视版 2025 交互）：
- * 顶部 GuoDuo logo + 分区药丸（全部 / 真人剧 / 漫剧 / 类别 ▾）+ 搜索 / 手机遥控，
+ * 果多首页（照果多 iOS 奈飞式首页 + 奈飞电视版 2025 交互）：
+ * 顶部果多 logo + 分区药丸（全部 / 真人剧 / 漫剧 / 类别 ▾）+ 搜索 / 手机遥控，
  * 上方「看板」跟着焦点换成当前选中那部（剧名 / 集数热度题材 / 简介，背后大图跟着换），
  * 下面一行一类左右滑：继续观看、我的追剧、今日热播 Top 10（描边大数字）、各榜单。
  * 卡片获得焦点后原地展开成宽卡（{@link NfCard}）；滑到哪行才拉哪行。
@@ -99,7 +99,7 @@ public class HomePage extends Page {
         FrameLayout root = new FrameLayout(ctx);
         root.setClipChildren(true);
 
-        // 大海报（照 GuoDuo iOS 新版）：模糊铺底 + 剧名简介 + 右侧完整竖海报；焦点停稳 1.2 秒在海报位置直接播预告
+        // 大海报（照果多 iOS 新版）：模糊铺底 + 剧名简介 + 右侧完整竖海报；焦点停稳 1.2 秒在海报位置直接播预告
         hero = new ink.pengfei.lvguo.ui.widget.HeroBanner(ctx, dp(HERO_DP));
         root.addView(hero, new FrameLayout.LayoutParams(-1, dp(HERO_DP), Gravity.TOP));
 

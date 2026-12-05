@@ -46,7 +46,7 @@ public final class LocalService extends Service {
         Notification.Builder notification=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"companion"):new Notification.Builder(this);
         Intent home=new Intent(this,ink.pengfei.lvguo.ui.RootActivity.class);
         PendingIntent pending=PendingIntent.getActivity(this,0,home,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        startForeground(71,notification.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("GuoDuo · 手机选剧已开启").setContentText("手机连接相同 Wi-Fi，可扫码点播到电视").setContentIntent(pending).setOngoing(true).build());
+        startForeground(71,notification.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("果多 · 手机选剧已开启").setContentText("手机连接相同 Wi-Fi，可扫码点播到电视").setContentIntent(pending).setOngoing(true).build());
         new Thread(()->{try{IOException bindError=null;
             for(int p=PORT_BASE;p<PORT_BASE+11;p++){
                 try{ServerSocket s=new ServerSocket();s.setReuseAddress(true);s.bind(new InetSocketAddress(p));server=s;PORT=p;bindError=null;break;}
@@ -60,7 +60,7 @@ public final class LocalService extends Service {
     }
     @Override public int onStartCommand(Intent i,int flags,int startId){return START_NOT_STICKY;}
 
-    // ---- 果多：局域网自动发现（手机版 GuoDuo 搜「_guoduo._tcp」就能找到电视，不用扫码）
+    // ---- 果多：局域网自动发现（手机版果多搜「_guoduo._tcp」就能找到电视，不用扫码）
     private android.net.nsd.NsdManager nsd;
     private android.net.nsd.NsdManager.RegistrationListener nsdListener;
     private void advertise(){
@@ -96,7 +96,7 @@ public final class LocalService extends Service {
             int total=0;while(true){String header=line(input);total+=header.length();if(total>16384)throw new IOException("Header too large");if(header.isEmpty())break;int split=header.indexOf(':');if(split>0)headers.put(header.substring(0,split).toLowerCase(Locale.US),header.substring(split+1).trim());}
             if(path.matches("/emoji/[0-9]{1,2}\\.webp")){String number=path.substring(7,path.length()-5);int resource=getResources().getIdentifier("comment_emoji_"+number,"drawable",getPackageName());if(resource==0)throw new IOException("Image unavailable");try(InputStream image=getResources().openRawResource(resource)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=image.read(buf))!=-1)out.write(buf,0,n);respond(client,200,"image/webp",out.toByteArray());}return;}
             if("/brand-logo-v2.webp".equals(path)){try(InputStream image=getResources().openRawResource(R.drawable.logo_mark)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=image.read(buf))!=-1)out.write(buf,0,n);respond(client,200,"image/webp",out.toByteArray());}return;}
-            if("/manifest.webmanifest".equals(path)){respond(client,200,"application/manifest+json",("{\"name\":\"GuoDuo 遥控\",\"short_name\":\"GuoDuo\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0f0f12\",\"theme_color\":\"#0f0f12\",\"icons\":[{\"src\":\"/guoduo-icon.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}]}").getBytes(StandardCharsets.UTF_8));return;}
+            if("/manifest.webmanifest".equals(path)){respond(client,200,"application/manifest+json",("{\"name\":\"果多遥控\",\"short_name\":\"果多\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0f0f12\",\"theme_color\":\"#0f0f12\",\"icons\":[{\"src\":\"/guoduo-icon.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}]}").getBytes(StandardCharsets.UTF_8));return;}
             if("/app-icon.png".equals(path)||"/app-icon-final.png".equals(path)||"/guoduo-icon.png".equals(path)){try(InputStream image=getResources().openRawResource(R.drawable.app_icon)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=image.read(buf))!=-1)out.write(buf,0,n);respond(client,200,"image/png",out.toByteArray());}return;}
             if("/".equals(path)){try(InputStream html=getResources().openRawResource(R.raw.companion)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=html.read(buf))!=-1)out.write(buf,0,n);String page=new String(out.toByteArray(),StandardCharsets.UTF_8).replace("__TV_SESSION__",TOKEN);respond(client,200,"text/html; charset=utf-8",page.getBytes(StandardCharsets.UTF_8));}return;}
             String method=first[0];JSONObject body=new JSONObject();
@@ -108,7 +108,7 @@ public final class LocalService extends Service {
             // ---- 手机遥控安全：总开关 → 访问密码 → 强制休息，三道检查对所有接口统一生效
             String cookie=headers.get("cookie"),authorization=headers.get("authorization");
             if("/api/remote/state".equals(path)){json(socket,200,remoteState(cookie));return;}
-            // 手机版 GuoDuo 绑定：先问电视信息（公开、不含隐私），再用遥控密码换一个长期令牌，以后请求带 Authorization: Bearer
+            // 手机版果多绑定：先问电视信息（公开、不含隐私），再用遥控密码换一个长期令牌，以后请求带 Authorization: Bearer
             if("/api/pair/info".equals(path)){json(socket,200,pairInfo(authorization,cookie));return;}
             if("/api/pair/bind".equals(path)&&"POST".equals(method)){pairBind(socket,payload);return;}
             if("/api/remote/login".equals(path)&&"POST".equals(method)){remoteLogin(socket,payload);return;}
@@ -359,7 +359,7 @@ public final class LocalService extends Service {
         return new JSONObject().put("ok",true).put("volume",cur).put("max",max).put("muted",muted);
     }
 
-    /** 电视基本信息：手机版 GuoDuo 发现 / 绑定时用（不含账号、记录等隐私）。 */
+    /** 电视基本信息：手机版果多发现 / 绑定时用（不含账号、记录等隐私）。 */
     private static JSONObject pairInfo(String authorization,String cookie)throws Exception{
         String version="";try{version=App.ctx().getPackageManager().getPackageInfo(App.ctx().getPackageName(),0).versionName;}catch(Exception ignored){}
         return new JSONObject().put("app","guoduo-tv").put("api",1).put("id",App.tvId()).put("name",App.tvName()).put("model",Build.MODEL)

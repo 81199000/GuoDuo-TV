@@ -12,7 +12,7 @@ import java.util.*;
 
 /**
  * 果多「手机遥控」配对页：左边果多标 + 说明（三步），右边二维码（中间嵌果多图标）+ 地址。
- * 二维码打开的是电视内置的果多遥控网页（局域网直连）；手机版 GuoDuo 以后可在同一 Wi-Fi 下自动发现这台电视，无需扫码。
+ * 二维码打开的是电视内置的果多遥控网页（局域网直连）；手机版果多以后可在同一 Wi-Fi 下自动发现这台电视，无需扫码。
  */
 public final class Pairing {
     private static java.lang.ref.WeakReference<Dialog> active=new java.lang.ref.WeakReference<>(null);
@@ -57,7 +57,7 @@ public final class Pairing {
         ImageView mark=new ImageView(host);mark.setImageResource(ink.pengfei.lvguo.R.drawable.logo_mark);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
         brand.addView(mark,Ui.lp(dp(host,40),dp(host,40)));
         LinearLayout words=Ui.column(host);
-        words.addView(Ui.text(host,"GuoDuo",18,0xFFFFFFFF,true),Ui.lp(-2,-2));
+        words.addView(Ui.text(host,"果多",18,0xFFFFFFFF,true),Ui.lp(-2,-2));
         LinearLayout.LayoutParams wl=Ui.lp(-2,-2);wl.topMargin=dp(host,3);
         words.addView(Ui.text(host,"短剧 · 电视版",11,0x99FFFFFF,false),wl);
         LinearLayout.LayoutParams wlp=Ui.lp(-2,-2);wlp.leftMargin=dp(host,12);brand.addView(words,wlp);
@@ -77,7 +77,7 @@ public final class Pairing {
             LinearLayout.LayoutParams rl=Ui.lp(-2,-2);rl.topMargin=dp(host,i==0?22:12);list.addView(row,rl);
         }
         left.addView(list,Ui.lp(-2,-2));
-        TextView soon=Ui.text(host,"手机版 GuoDuo 即将支持同一 Wi-Fi 自动连接，免扫码",12,0x80FFFFFF,false);
+        TextView soon=Ui.text(host,"手机版果多即将支持同一 Wi-Fi 自动连接，免扫码",12,0x80FFFFFF,false);
         LinearLayout.LayoutParams so=Ui.lp(-2,-2);so.topMargin=dp(host,22);left.addView(soon,so);
         body.addView(left,Ui.lp(0,-2,1));
 

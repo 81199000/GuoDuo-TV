@@ -324,7 +324,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mark.setImageResource(ink.pengfei.lvguo.R.drawable.logo_mark);
         mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         logoRow.addView(mark, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44)));
-        android.text.SpannableString word = new android.text.SpannableString("GuoDuo");
+        android.text.SpannableString word = new android.text.SpannableString("果多");
         mRailWordmark = Ui.text(this, "", 13, Ui.TEXT, true);
         mRailWordmark.setText(word);
         mRailWordmark.setSingleLine(true);
@@ -864,7 +864,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     /** 显示「退出果多？」确认框。 */
     public void confirmExit(){
         if(mExitDialog!=null && mExitDialog.isShowing())return;
-        mExitDialog=ink.pengfei.lvguo.ui.widget.TvDialog.confirm(this,"退出 GuoDuo？","","退出",this::finish);
+        mExitDialog=ink.pengfei.lvguo.ui.widget.TvDialog.confirm(this,"退出果多？","","退出",this::finish);
     }
 
     @Override protected boolean isEmbeddedPlaybackHost(){return true;}
@@ -919,7 +919,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mark.setImageResource(R.drawable.logo_mark);
         mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         mTopNav.addView(mark, Ui.lp(Ui.dp(this, 30), Ui.dp(this, 30)));
-        TextView brand = Ui.text(this, "GuoDuo", 19, Ui.TEXT, true);
+        TextView brand = Ui.text(this, "果多", 19, Ui.TEXT, true);
         LinearLayout.LayoutParams bl = Ui.lp(-2, -2); bl.leftMargin = Ui.dp(this, 10); bl.rightMargin = Ui.dp(this, 26);
         mTopNav.addView(brand, bl);
         topNavItem("首页", 0, TAB_HOME);

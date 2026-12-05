@@ -176,7 +176,7 @@ public final class Ui {
     /** 在建视图之前调用：按持久化模式把调色板装入上面的字段。 */
     public static void applyTheme(Context c) {
         currentMode = savedMode();
-        // 果多：只用 GuoDuo 冷炭深色，一套主题
+        // 果多：只用果多冷炭深色，一套主题
         isDark = true;
         loadDark();
     }
@@ -190,7 +190,7 @@ public final class Ui {
         loadDark();
     }
 
-    /** 果多（GuoDuo）冷炭深色：底 #0F0F12、面 #1C1C1F、强调只用一个果红 #ED3B45；焦点 = Apple TV 白底黑字。 */
+    /** 果多（果多）冷炭深色：底 #0F0F12、面 #1C1C1F、强调只用一个果红 #ED3B45；焦点 = Apple TV 白底黑字。 */
     private static void loadDark() {
         BG = 0xFF0F0F12;  BG_RAIL = 0xFF0F0F12;  GROUPED_BG = 0xFF0F0F12;
         SURFACE = 0xFF1C1C1F;  SURFACE_2 = 0xFF29292E;  SURFACE_3 = 0xFF34343A;

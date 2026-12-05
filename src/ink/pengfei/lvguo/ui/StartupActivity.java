@@ -51,13 +51,13 @@ public final class StartupActivity extends Activity {
         frame.addView(logo,new FrameLayout.LayoutParams(-1,-1));
         page.addView(frame,Ui.lp(Ui.dp(this,112),Ui.dp(this,112)));
 
-        TextView name=Ui.text(this,"GuoDuo",34,Ui.TEXT,true);
+        TextView name=Ui.text(this,"果多",34,Ui.TEXT,true);
         LinearLayout.LayoutParams nl=Ui.lp(-2,-2);nl.topMargin=Ui.dp(this,22);page.addView(name,nl);
 
         loader=new SlimLoader(this);
         LinearLayout.LayoutParams ll=Ui.lp(Ui.dp(this,180),Ui.dp(this,4));ll.topMargin=Ui.dp(this,40);page.addView(loader,ll);
 
-        TextView status=Ui.text(this,"正在进入 GuoDuo",15,Ui.TEXT_3,false);
+        TextView status=Ui.text(this,"正在进入果多",15,Ui.TEXT_3,false);
         LinearLayout.LayoutParams sl=Ui.lp(-2,-2);sl.topMargin=Ui.dp(this,16);page.addView(status,sl);
         root.addView(page,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
 

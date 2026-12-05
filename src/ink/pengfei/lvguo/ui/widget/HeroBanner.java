@@ -28,7 +28,7 @@ import ink.pengfei.lvguo.net.Repo;
 import ink.pengfei.lvguo.ui.Ui;
 
 /**
- * 果多首页大海报（照 GuoDuo iOS 新版 HGWideHeroCard）：
+ * 果多首页大海报（照果多 iOS 新版 HGWideHeroCard）：
  * 同一张封面放大糊开铺底 + 左侧压暗写剧名 / 热度集数题材 / 简介 / 「OK 播放」，右侧完整竖海报（不裁）。
  *
  * 焦点停在某部剧 1.2 秒后，右侧竖海报位置直接静音播放这部剧第 1 集（奈飞电视版的预告自动播放）：

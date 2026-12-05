@@ -11,7 +11,7 @@ import android.content.pm.PackageManager;
 final class UpdateConfig {
     private UpdateConfig() {}
 
-    /** GuoDuo 电视版发布清单（Cloudflare R2，和手机版「安装到电视」同一份）。 */
+    /** 果多电视版发布清单（Cloudflare R2，和手机版「安装到电视」同一份）。 */
     static volatile String MANIFEST = "https://dl.oneduo.app/guoduo/tv/latest.json";   // 非 final 仅为测试可替换
 
     /** 渠道由安装包清单的 lvguo.update.channel 决定（stable / test），默认正式版。 */

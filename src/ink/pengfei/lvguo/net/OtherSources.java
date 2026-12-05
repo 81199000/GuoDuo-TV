@@ -23,7 +23,7 @@ import ink.pengfei.lvguo.model.Gear;
 import ink.pengfei.lvguo.model.Series;
 
 /**
- * 其它片源（照 GuoDuo iOS 新版 core/upstream/xifan.js、hema.js）：
+ * 其它片源（照果多 iOS 新版 core/upstream/xifan.js、hema.js）：
  *  - 西饭：xifan-api-cn.youlishipin.com 公开接口（列表 / 详情 / 播放地址都是 JSON）
  *  - 河马：www.kuaikaw.cn 网页里的 __NEXT_DATA__（列表 / 详情；前几集免费，收费集不放）
  * 剧集 id 带前缀：xifan:{source}:{duanjuId} / hema:{bookId}；分集 vid = 剧集 id + ":" + 分集 id。

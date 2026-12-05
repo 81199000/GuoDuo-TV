@@ -44,7 +44,7 @@ final class UpdateChecker {
     private static Result checkPackage(Context c, String packageName, int cur, String version) {
         try {
             if (cur < 0) return new Result(false, null);
-            ua = "GuoDuo-TV/" + version + " (" + cur + ")";
+            ua = "果多-TV/" + version + " (" + cur + ")";
             String url = UpdateConfig.MANIFEST + "?t=" + (System.currentTimeMillis() / 60000);   // 每分钟一个新地址，绕过缓存
             HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
             try {

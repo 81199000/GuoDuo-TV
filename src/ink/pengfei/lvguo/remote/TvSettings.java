@@ -124,7 +124,7 @@ public final class TvSettings {
                         info("tv_name", "电视名称", App.tvName()),
                         info("tv_addr", "连接地址", LocalService.address() == null ? "未连网" : LocalService.address().replace("http://", "").replaceAll("/$", "")),
                         info("remote_pwd", "遥控密码", RemoteAuth.hasPassword() ? "已设置" : "未设置"),
-                        menu("phone_app", "手机版 GuoDuo", "免扫码", "同一 Wi-Fi 下自动找到这台电视，绑定一次即可遥控",
+                        menu("phone_app", "手机版果多", "免扫码", "同一 Wi-Fi 下自动找到这台电视，绑定一次即可遥控",
                                 new String[][]{{"pair_qr", "在电视上显示二维码", ""}})))
                 .put(look)
                 .put(group("数据", null,
@@ -135,7 +135,7 @@ public final class TvSettings {
                                 new String[][]{{"history_clear", "清空观看记录", "将同步清空红果 App 的观看历史。"}}),
                                 historyFacts.toArray(new String[0][]))))
                 .put(group("关于", null,
-                        menu("about", "关于 GuoDuo", version, null, new String[][]{}),
+                        menu("about", "关于果多", version, null, new String[][]{}),
                         link("repo", "项目仓库", REPO_TEXT, REPO_URL)));
         return new JSONObject().put("groups", groups);
     }

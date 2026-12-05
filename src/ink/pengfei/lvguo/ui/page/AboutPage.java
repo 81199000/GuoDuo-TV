@@ -40,7 +40,7 @@ public class AboutPage extends Page {
         icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
         iconFrame.addView(icon, new FrameLayout.LayoutParams(-1, -1));
         left.addView(iconFrame, Ui.lp(Ui.dp(ctx, 96), Ui.dp(ctx, 96)));
-        TextView name = Ui.text(ctx, "GuoDuo", 26, Ui.TEXT, true);
+        TextView name = Ui.text(ctx, "果多", 26, Ui.TEXT, true);
         LinearLayout.LayoutParams nl = Ui.lp(-2, -2); nl.topMargin = Ui.dp(ctx, 14);
         left.addView(name, nl);
         String v = "";
@@ -88,7 +88,7 @@ public class AboutPage extends Page {
         LinearLayout right = Ui.column(ctx);
         right.addView(Ui.text(ctx, "免责声明", 18, Ui.TEXT, true));
         String[] paras = {
-                "GuoDuo 基于开源项目 绿果TV（GPL-3.0）修改，是第三方客户端，与红果短剧及其关联公司无关，未获其授权或背书。",
+                "果多基于开源项目 绿果TV（GPL-3.0）修改，是第三方客户端，与红果短剧及其关联公司无关，未获其授权或背书。",
                 "剧集、封面、评论等内容均来自红果短剧公开服务，版权归原权利人所有；本应用不存储、不修改、不分发任何视频。",
                 "登录凭证仅保存在本机。",
                 "本项目仅供学习交流，请勿用于商业用途，使用后果由使用者自行承担。如权利人认为侵犯了合法权益，请通过 GitHub 联系，我们会及时处理。",
