@@ -25,6 +25,11 @@ public class DanmakuView extends View {
     public static final int[] SIZES = {18, 22, 28};
     public static final String[] SIZE_LABELS = {"小", "中", "大"};
     public static final int[] ALPHAS = {25, 50, 75, 100};
+    /** 显示行数上限：0 = 不限（占满默认弹幕区），其余为最多几行 */
+    public static final int[] LINES = {0, 1, 2, 3, 4};
+    public static final String[] LINES_LABELS = {"不限", "1 行", "2 行", "3 行", "4 行"};
+    /** 显示位置：弹幕块放在弹幕区的顶部 / 中部 / 底部 */
+    public static final String[] PLACE_LABELS = {"顶部", "中部", "底部"};
 
     private static final class Item {
         String text; float x, width, textWidth, iconSize; int lane; boolean mine; long likes; String likesText;
@@ -54,6 +59,8 @@ public class DanmakuView extends View {
     public static int speedIndex() { return clamp(App.prefs().getInt("dm_speed", 1), SPEEDS.length); }
     public static int sizeIndex() { return clamp(App.prefs().getInt("dm_size", 1), SIZES.length); }
     public static int alphaIndex() { return clamp(App.prefs().getInt("dm_alpha", 2), ALPHAS.length); }
+    public static int linesIndex() { return clamp(App.prefs().getInt("dm_lines", 0), LINES.length); }
+    public static int placeIndex() { return clamp(App.prefs().getInt("dm_place", 0), PLACE_LABELS.length); }
     private static int clamp(int v, int n) { return Math.max(0, Math.min(n - 1, v)); }
 
     public void applySettings() {
@@ -64,6 +71,11 @@ public class DanmakuView extends View {
         setAlpha(ALPHAS[alphaIndex()] / 100f);
         setVisibility(enabled() ? VISIBLE : GONE);
         if (!enabled()) clear();
+        else if (getHeight() > 0) {
+            // 行数上限调小后，轨道号超出新上限的弹幕不再有位置：丢掉，等待队列里的会按新轨道数重排
+            int max = lanes();
+            for (Iterator<Item> i = items.iterator(); i.hasNext(); ) if (i.next().lane >= max) i.remove();
+        }
         invalidate();
     }
 
@@ -74,7 +86,26 @@ public class DanmakuView extends View {
     public int active() { return items.size(); }
 
     private float lineHeight() { return fill.getTextSize() * 1.55f; }
-    private int lanes() { return Math.max(1, (int) (getHeight() * 0.42f / lineHeight())); }
+    /** 默认弹幕区（画面上半部分）能排下的最大行数 */
+    private int maxLanes() { return Math.max(1, (int) (getHeight() * 0.42f / lineHeight())); }
+    /** 实际轨道数 = 默认区行数，再套「显示行数」上限 */
+    private int lanes() {
+        int cap = LINES[linesIndex()], max = maxLanes();
+        return cap <= 0 ? max : Math.max(1, Math.min(cap, max));
+    }
+    /**
+     * 弹幕块顶边：默认弹幕区是 [top, top + 区高]。块比区矮时，顶部贴区顶，中部居中，底部贴区底。
+     * 「不限」时块 = 整区，三个位置没有差别；选了行数上限，位置才有意义。
+     */
+    private float blockTop(float top) {
+        float zone = maxLanes() * lineHeight();
+        float free = Math.max(0f, zone - lanes() * lineHeight());
+        switch (placeIndex()) {
+            case 1: return top + free / 2f;
+            case 2: return top + free;
+            default: return top;
+        }
+    }
 
     /** 发一条弹幕。轨道暂时占满时进入等待队列，等有轨道空出后再显示。 */
     public boolean add(String text, long likes, boolean mine) {
@@ -130,7 +161,7 @@ public class DanmakuView extends View {
         lastFrame = now;
         // 一条弹幕约 9 秒横穿屏幕（标准速度）
         float pxPerMs = (getWidth() + Ui.dp(getContext(), 200)) / 9000f * SPEEDS[speedIndex()];
-        float line = lineHeight(), top = Ui.dp(getContext(), 28);
+        float line = lineHeight(), top = blockTop(Ui.dp(getContext(), 28));
         Paint.FontMetrics fm = fill.getFontMetrics();
         for (Iterator<Item> i = items.iterator(); i.hasNext(); ) {
             Item it = i.next();

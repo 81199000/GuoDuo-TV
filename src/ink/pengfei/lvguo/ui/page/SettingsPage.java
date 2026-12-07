@@ -201,6 +201,10 @@ public class SettingsPage extends Page {
                 TvDialog.choose(host, "弹幕速度", null, DanmakuView.SPEED_LABELS, DanmakuView.speedIndex(), row, i -> { App.prefs().edit().putInt("dm_speed", i).apply(); refreshRows(); })));
         danmaku.items.add(new Item("dm_size", "弹幕字号", () -> DanmakuView.SIZE_LABELS[DanmakuView.sizeIndex()], row ->
                 TvDialog.choose(host, "弹幕字号", null, DanmakuView.SIZE_LABELS, DanmakuView.sizeIndex(), row, i -> { App.prefs().edit().putInt("dm_size", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_lines", "显示行数", () -> DanmakuView.LINES_LABELS[DanmakuView.linesIndex()], row ->
+                TvDialog.choose(host, "显示行数", "最多同时显示几行；选「不限」按画面大小自动排", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), row, i -> { App.prefs().edit().putInt("dm_lines", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_place", "显示位置", () -> DanmakuView.PLACE_LABELS[DanmakuView.placeIndex()], row ->
+                TvDialog.choose(host, "显示位置", "选了行数上限后，这几行放在弹幕区的顶部、中部还是底部", DanmakuView.PLACE_LABELS, DanmakuView.placeIndex(), row, i -> { App.prefs().edit().putInt("dm_place", i).apply(); refreshRows(); })));
         danmaku.items.add(new Item("dm_alpha", "弹幕透明", () -> DanmakuView.ALPHAS[DanmakuView.alphaIndex()] + "%", row -> {
             String[] a = new String[DanmakuView.ALPHAS.length];
             for (int i = 0; i < a.length; i++) a[i] = DanmakuView.ALPHAS[i] + "%";

@@ -3443,6 +3443,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 "弹幕\t"+(on?"开启":"关闭"),
                 "滚动速度\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SPEED_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.speedIndex()],
                 "文字大小\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex()],
+                "显示行数\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex()],
+                "显示位置\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex()],
                 "不透明度\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS[ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex()]+"%"));
         options("弹幕设置",labels,-1,focus,n->{
             if(n==0)options("弹幕开关",Arrays.asList("开启","关闭"),on?0:1,k->{
@@ -3451,8 +3453,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 afterDanmakuChange(0);});
             else if(n==1)options("滚动速度",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SPEED_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.speedIndex(),k->{prefs.edit().putInt("dm_speed",k).apply();afterDanmakuChange(1);});
             else if(n==2)options("文字大小",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex(),k->{prefs.edit().putInt("dm_size",k).apply();afterDanmakuChange(2);});
+            else if(n==3)options("显示行数",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex(),k->{prefs.edit().putInt("dm_lines",k).apply();afterDanmakuChange(3);});
+            else if(n==4)options("显示位置",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex(),k->{prefs.edit().putInt("dm_place",k).apply();afterDanmakuChange(4);});
             else{List<String> a=new ArrayList<>();for(int x:ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS)a.add(x+"%");
-                options("不透明度",a,ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex(),k->{prefs.edit().putInt("dm_alpha",k).apply();afterDanmakuChange(3);});}
+                options("不透明度",a,ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex(),k->{prefs.edit().putInt("dm_alpha",k).apply();afterDanmakuChange(5);});}
         });
     }
     /** 手机上改了弹幕设置：立即作用到正在播放的画面（不重开菜单）。 */
