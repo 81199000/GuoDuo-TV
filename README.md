@@ -175,7 +175,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 export ANDROID_SDK_ROOT=/opt/homebrew/share/android-commandlinetools
 # 调试包用 Android 自带的 debug 签名
 export LVGUO_KEYSTORE=~/.android/debug.keystore LVGUO_STORE_PASSWORD=android LVGUO_KEY_PASSWORD=android
-export LVGUO_APPLICATION_ID=me.rrmm.guoduo.tv LVGUO_APP_LABEL=果多 LVGUO_OUTPUT_NAMES=guoduo-tv.apk
+export LVGUO_APPLICATION_ID=me.rrmm.guoduo.tv LVGUO_APP_LABEL=果多TV LVGUO_OUTPUT_NAMES=guoduo-tv.apk
 LVGUO_VERSION_NAME=0.6.6 LVGUO_VERSION_CODE=95 python3 build_local.py   # → out/guoduo-tv.apk
 ```
 
