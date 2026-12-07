@@ -107,7 +107,7 @@ public final class App extends Application {
 
     public static String tvName() {
         String n = prefs().getString("tv_name", null);
-        return n != null && !n.isEmpty() ? n : "果多TV · " + android.os.Build.MODEL;
+        return n != null && !n.isEmpty() ? n : "果多TV";
     }
 
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);ink.pengfei.lvguo.img.ImageLoader.trimMemory(level);}
