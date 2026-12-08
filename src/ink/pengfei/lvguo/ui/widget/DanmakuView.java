@@ -1,6 +1,7 @@
 package ink.pengfei.lvguo.ui.widget;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
@@ -10,14 +11,20 @@ import ink.pengfei.lvguo.App;
 import ink.pengfei.lvguo.R;
 import ink.pengfei.lvguo.ui.Ui;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * 弹幕层：多轨道从右向左滚动，只占画面上半部分，不挡字幕和控制条。
- * 文字带深色描边，亮画面上也清晰。暂停时停住，继续播放后接着走。
+ * TV 端高性能低功耗弹幕视图：
+ * 1. 离屏 Bitmap 绘制缓存（首次生成时渲染描边+文本+表情+赞数，每帧仅 drawBitmap 贴图）；
+ * 2. 引用计数 + LRU（上限 80 张 / 8 MiB）管理缓存 Bitmap，配合 Item 对象池消除绘制循环 GC；
+ * 3. 轨道尾部追赶碰撞检测；帧率跟屏幕刷新同步（电视 60Hz，上游 30fps 节流会让大屏上的弹幕一卡一卡），暂停/离屏/空队列即刻停帧省电。
  */
 public class DanmakuView extends View {
     public static final float[] SPEEDS = {0.7f, 1f, 1.4f};
@@ -25,16 +32,96 @@ public class DanmakuView extends View {
     public static final int[] SIZES = {18, 22, 28};
     public static final String[] SIZE_LABELS = {"小", "中", "大"};
     public static final int[] ALPHAS = {25, 50, 75, 100};
+    /** 显示行数上限：0 = 不限（占满默认弹幕区），其余为最多几行 */
+    public static final int[] LINES = {0, 1, 2, 3, 4};
+    public static final String[] LINES_LABELS = {"不限", "1 行", "2 行", "3 行", "4 行"};
+    /** 显示位置：弹幕块放在弹幕区的顶部 / 中部 / 底部 */
+    public static final String[] PLACE_LABELS = {"顶部", "中部", "底部"};
+    /** 同屏弹幕上限（固定「正常」档）：超出的先排队，不丢 */
+    private static final int ITEM_CAP = 32;
+    private static final int MAX_POOL = 64;
+    private static final int MAX_BMP_CACHE = 80;
+    private static final int MAX_BMP_BYTES = 8 * 1024 * 1024;
+
+    private static final class Segment {
+        final String text;
+        final Drawable emoji;
+        final float width;
+        Segment(String text, Drawable emoji, float width) {
+            this.text = text;
+            this.emoji = emoji;
+            this.width = width;
+        }
+    }
+
+    private static final class CachedBmp {
+        final Bitmap bmp;
+        final int bytes;
+        int refs;
+        boolean evicted;
+        CachedBmp(Bitmap bmp) {
+            this.bmp = bmp;
+            this.bytes = bmp.getAllocationByteCount();
+        }
+        void retain() { refs++; }
+        void release() {
+            if (refs > 0) refs--;
+            if (refs == 0 && evicted && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
+        }
+        void evict() {
+            evicted = true;
+            if (refs <= 0 && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
+        }
+    }
 
     private static final class Item {
-        String text; float x, width, textWidth, iconSize; int lane; boolean mine; long likes; String likesText;
+        final List<Segment> segments = new ArrayList<>();
+        String cacheKey;
+        float x, width, height, textWidth, iconSize, speedFactor = 1f;
+        int lane;
+        boolean mine;
+        long likes;
+        String likesText;
+        CachedBmp bmpRef;
+
+        void reset() {
+            segments.clear();
+            cacheKey = null;
+            x = 0f;
+            width = 0f;
+            height = 0f;
+            textWidth = 0f;
+            iconSize = 0f;
+            speedFactor = 1f;
+            lane = 0;
+            mine = false;
+            likes = 0;
+            likesText = null;
+            if (bmpRef != null) {
+                bmpRef.release();
+                bmpRef = null;
+            }
+        }
     }
 
     private final List<Item> items = new ArrayList<>();
     private final List<Item> pending = new ArrayList<>();
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final ArrayDeque<Item> itemPool = new ArrayDeque<>();
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Canvas offCanvas = new Canvas();
     private final Drawable likeIcon;
+    private final LinkedHashMap<String, CachedBmp> bmpCache = new LinkedHashMap<>(64, 0.75f, true);
+    private int bmpCacheBytes;
     private long lastFrame;
+    /** 去重：同一内容 10 秒内只出现一次（对照抖多）。内容 → 上次放行的时刻（uptime 毫秒） */
+    private static final long DEDUP_MS = 10_000L;
+    private final HashMap<String, Long> lastShown = new HashMap<>();
     private boolean paused;
 
     public DanmakuView(Context c) {
@@ -54,49 +141,243 @@ public class DanmakuView extends View {
     public static int speedIndex() { return clamp(App.prefs().getInt("dm_speed", 1), SPEEDS.length); }
     public static int sizeIndex() { return clamp(App.prefs().getInt("dm_size", 1), SIZES.length); }
     public static int alphaIndex() { return clamp(App.prefs().getInt("dm_alpha", 2), ALPHAS.length); }
+    public static int linesIndex() { return clamp(App.prefs().getInt("dm_lines", 0), LINES.length); }
+    public static int placeIndex() { return clamp(App.prefs().getInt("dm_place", 0), PLACE_LABELS.length); }
     private static int clamp(int v, int n) { return Math.max(0, Math.min(n - 1, v)); }
 
     public void applySettings() {
         float px = Ui.dp(getContext(), SIZES[sizeIndex()]);
-        fill.setTextSize(px); stroke.setTextSize(px);
+        fill.setTextSize(px);
+        stroke.setTextSize(px);
         stroke.setStrokeWidth(Math.max(2f, px / 9f));
         fill.setFakeBoldText(true);
         setAlpha(ALPHAS[alphaIndex()] / 100f);
         setVisibility(enabled() ? VISIBLE : GONE);
+        clearBmpCache();
+        for (Item it : items) {
+            if (it.bmpRef != null) {
+                it.bmpRef.release();
+                it.bmpRef = null;
+            }
+        }
         if (!enabled()) clear();
+        else if (getHeight() > 0) {
+            int maxLanes = lanes();
+            for (Iterator<Item> i = items.iterator(); i.hasNext(); ) {
+                if (i.next().lane >= maxLanes) i.remove();
+            }
+        }
         invalidate();
     }
 
     // ------------------------------------------------------------ 控制
 
-    public void clear() { items.clear(); pending.clear(); invalidate(); }
-    public void setPaused(boolean value) { paused = value; lastFrame = 0; if (!paused) postInvalidateOnAnimation(); }
+    public void clear() {
+        lastShown.clear();
+        recycleList(items);
+        recycleList(pending);
+        clearBmpCache();
+        lastFrame = 0;
+        invalidate();
+    }
+
+    public void setPaused(boolean value) {
+        paused = value;
+        lastFrame = 0;
+        if (!paused && (!items.isEmpty() || !pending.isEmpty())) {
+            postInvalidateOnAnimation();
+        }
+    }
+
     public int active() { return items.size(); }
 
-    private float lineHeight() { return fill.getTextSize() * 1.55f; }
-    private int lanes() { return Math.max(1, (int) (getHeight() * 0.42f / lineHeight())); }
+    @Override
+    protected void onDetachedFromWindow() {
+        clear();
+        itemPool.clear();
+        super.onDetachedFromWindow();
+    }
 
-    /** 发一条弹幕。轨道暂时占满时进入等待队列，等有轨道空出后再显示。 */
+    private void recycleList(List<Item> list) {
+        for (int i = 0, n = list.size(); i < n; i++) {
+            recycleItem(list.get(i));
+        }
+        list.clear();
+    }
+
+    private void recycleItem(Item it) {
+        if (it == null) return;
+        it.reset();
+        if (itemPool.size() < MAX_POOL) itemPool.push(it);
+    }
+
+    private Item obtainItem() {
+        return itemPool.isEmpty() ? new Item() : itemPool.pop();
+    }
+
+    private void clearBmpCache() {
+        for (CachedBmp ref : bmpCache.values()) {
+            ref.evict();
+        }
+        bmpCache.clear();
+        bmpCacheBytes = 0;
+    }
+
+    private void trimBmpCache() {
+        Iterator<Map.Entry<String, CachedBmp>> it = bmpCache.entrySet().iterator();
+        while (it.hasNext() && (bmpCache.size() > MAX_BMP_CACHE || bmpCacheBytes > MAX_BMP_BYTES)) {
+            Map.Entry<String, CachedBmp> e = it.next();
+            CachedBmp ref = e.getValue();
+            bmpCacheBytes = Math.max(0, bmpCacheBytes - ref.bytes);
+            it.remove();
+            ref.evict();
+        }
+    }
+
+    private float lineHeight() { return fill.getTextSize() * 1.55f; }
+    /** 默认弹幕区（画面上半部分）能排下的最大行数 */
+    private int maxLanes() { return Math.max(1, (int) (getHeight() * 0.42f / lineHeight())); }
+    /** 实际轨道数 = 默认区行数，再套「显示行数」上限 */
+    private int lanes() {
+        int cap = LINES[linesIndex()], max = maxLanes();
+        return cap <= 0 ? max : Math.max(1, Math.min(cap, max));
+    }
+    /**
+     * 弹幕块顶边：默认弹幕区是 [top, top + 区高]。块比区矮时，顶部贴区顶，中部居中，底部贴区底。
+     * 「不限」时块 = 整区，三个位置没有差别；选了行数上限，位置才有意义。
+     */
+    private float blockTop(float top) {
+        float zone = maxLanes() * lineHeight();
+        float free = Math.max(0f, zone - lanes() * lineHeight());
+        switch (placeIndex()) {
+            case 1: return top + free / 2f;
+            case 2: return top + free;
+            default: return top;
+        }
+    }
+
+    /** 发一条弹幕：解析表情并计算尺寸，通过对象池和追赶碰撞检测排入轨道。 */
     public boolean add(String text, long likes, boolean mine) {
         if (!enabled() || getWidth() <= 0 || text == null) return false;
-        String t = text.replaceAll("\\[[^\\]]{1,6}\\]", "").replaceAll("\\s+", " ").trim();
-        if (t.isEmpty()) return false;
-        if (t.length() > 36) t = t.substring(0, 35) + "…";
+        String clean = text.replaceAll("[\\r\\n]+", " ").trim();
+        if (clean.isEmpty()) return false;
 
-        Item it = new Item();
-        it.text = t; it.likes = Math.max(0, likes); it.mine = mine;
-        it.textWidth = fill.measureText(t);
+        // 10 秒内相同内容去重（自己发的不去）。判重放在拿对象之前，被丢掉的不占池子
+        final long nowMs = android.os.SystemClock.uptimeMillis();
+        final String dedupKey = normalizeForDedup(clean);
+        if (!mine && isRecentDuplicate(dedupKey, nowMs)) return false;
+
+        Item it = obtainItem();
+        it.likes = Math.max(0, likes);
+        it.mine = mine;
+
+        int emojiSize = Math.round(fill.getTextSize() * 1.15f);
+        float emojiPad = Ui.dp(getContext(), 2);
+        java.util.regex.Matcher m = CommentEmoji.TOKEN.matcher(clean);
+        int cursor = 0;
+        int charBudget = 36;
+        float totalW = 0f;
+        while (m.find() && charBudget > 0) {
+            if (m.start() > cursor) {
+                String part = clean.substring(cursor, m.start()).replaceAll("\\s+", " ");
+                if (!part.isEmpty()) {
+                    if (part.length() > charBudget) {
+                        part = part.substring(0, Math.max(1, charBudget - 1)) + "…";
+                        charBudget = 0;
+                    } else {
+                        charBudget -= part.length();
+                    }
+                    float w = fill.measureText(part);
+                    it.segments.add(new Segment(part, null, w));
+                    totalW += w;
+                }
+            }
+            if (charBudget <= 0) {
+                cursor = clean.length();
+                break;
+            }
+            String token = m.group();
+            Drawable emo = CommentEmoji.drawable(getContext(), token, emojiSize);
+            if (emo != null) {
+                float w = emojiSize + emojiPad * 2;
+                it.segments.add(new Segment(null, emo, w));
+                totalW += w;
+                charBudget = Math.max(0, charBudget - 2);
+            } else {
+                String fallback = token.length() > charBudget ? token.substring(0, Math.max(1, charBudget - 1)) + "…" : token;
+                float w = fill.measureText(fallback);
+                it.segments.add(new Segment(fallback, null, w));
+                totalW += w;
+                charBudget = Math.max(0, charBudget - fallback.length());
+            }
+            cursor = m.end();
+        }
+        if (cursor < clean.length() && charBudget > 0) {
+            String tail = clean.substring(cursor).replaceAll("\\s+", " ");
+            if (!tail.isEmpty()) {
+                if (tail.length() > charBudget) tail = tail.substring(0, Math.max(1, charBudget - 1)) + "…";
+                float w = fill.measureText(tail);
+                it.segments.add(new Segment(tail, null, w));
+                totalW += w;
+            }
+        }
+        if (it.segments.isEmpty() || totalW <= 0f) {
+            recycleItem(it);
+            return false;
+        }
+
+        it.textWidth = totalW;
         it.likesText = it.likes > 0 ? formatLikes(it.likes) : "";
         it.iconSize = it.likes > 0 ? fill.getTextSize() * 0.9f : 0;
         float extra = it.likes > 0 ? Ui.dp(getContext(), 4) + it.iconSize + (it.likesText.isEmpty() ? 0 : Ui.dp(getContext(), 2) + fill.measureText(it.likesText)) : 0;
         it.width = it.textWidth + extra;
+        it.height = lineHeight();
+        it.cacheKey = Math.round(fill.getTextSize()) + "|" + (mine ? '1' : '0') + "|" + it.likes + "|" + clean;
 
-        if (place(it)) {
+        float widthFactor = Math.min(0.08f, it.width / Math.max(600f, getWidth()) * 0.16f);
+        it.speedFactor = Math.max(0.95f, Math.min(1.05f, 0.96f + widthFactor));
+
+        final int cap = ITEM_CAP;
+        if (!mine && items.size() >= cap) {
+            if (pending.size() < cap) { pending.add(it); markShown(dedupKey, nowMs); }
+            else recycleItem(it);
+            return false;
+        }
+        if (place(it, mine)) {
+            markShown(dedupKey, nowMs);
             postInvalidateOnAnimation();
             return true;
         }
-        if (pending.size() < 300) pending.add(it);
+        if (pending.size() < cap) { pending.add(it); markShown(dedupKey, nowMs); }
+        else recycleItem(it);
         return false;
+    }
+
+    /** 去重用的内容键：不分大小写和全半角，去掉所有空白（和抖多同一套规则） */
+    static String normalizeForDedup(String text) {
+        String t = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT);
+        StringBuilder b = new StringBuilder(t.length());
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (!Character.isWhitespace(c)) b.append(c);
+        }
+        return b.toString();
+    }
+
+    private boolean isRecentDuplicate(String key, long nowMs) {
+        if (key.isEmpty()) return false;
+        Long last = lastShown.get(key);
+        return last != null && nowMs - last < DEDUP_MS;
+    }
+
+    private void markShown(String key, long nowMs) {
+        if (key.isEmpty()) return;
+        lastShown.put(key, nowMs);
+        if (lastShown.size() > 400) {   // 只留 10 秒内的，防止一集下来越攒越多
+            for (Iterator<Map.Entry<String, Long>> i = lastShown.entrySet().iterator(); i.hasNext(); )
+                if (nowMs - i.next().getValue() >= DEDUP_MS) i.remove();
+        }
     }
 
     private static String formatLikes(long n) {
@@ -104,64 +385,164 @@ public class DanmakuView extends View {
         return String.valueOf(n);
     }
 
-    /** 把一条弹幕放到可用轨道；没有空位返回 false。 */
-    private boolean place(Item it) {
+    /** 严格轨道防重叠放置（尾部间距 + 追赶时长检查）；自己发的弹幕轨道全满时才允许叠轨。 */
+    private boolean place(Item it, boolean force) {
         int lanes = lanes(), w0 = getWidth();
         if (lanes <= 0 || w0 <= 0) return false;
-        float[] tail = new float[lanes];
-        for (Item cur : items) if (cur.lane < lanes) tail[cur.lane] = Math.max(tail[cur.lane], cur.x + cur.width);
-        float gap = Ui.dp(getContext(), 24);
-        for (int lane = 0; lane < lanes; lane++) {
-            if (tail[lane] + gap < w0) {
-                it.lane = lane;
-                it.x = w0;
-                items.add(it);
-                lastFrame = 0;
-                return true;
+        if (!force && items.size() >= ITEM_CAP) return false;
+
+        Item[] tailItems = new Item[lanes];
+        float[] tailRight = new float[lanes];
+        for (int k = 0; k < items.size(); k++) {
+            Item cur = items.get(k);
+            if (cur.lane < lanes) {
+                float right = cur.x + cur.width;
+                if (tailItems[cur.lane] == null || right > tailRight[cur.lane]) {
+                    tailItems[cur.lane] = cur;
+                    tailRight[cur.lane] = right;
+                }
             }
         }
-        return false;
+        float gap = Ui.dp(getContext(), 28);
+
+        int chosen = -1;
+        for (int lane = 0; lane < lanes; lane++) {
+            Item prev = tailItems[lane];
+            float right = tailRight[lane];
+            if (right + gap > w0) continue;
+            if (prev != null && it.speedFactor > prev.speedFactor) {
+                float catchDist = w0 - right - gap;
+                float relSpd = it.speedFactor - prev.speedFactor;
+                if (catchDist / Math.max(0.001f, relSpd) < right / Math.max(0.001f, prev.speedFactor)) {
+                    continue;
+                }
+            }
+            chosen = lane;
+            break;
+        }
+
+        if (chosen < 0) {
+            if (!force) return false;
+            chosen = 0;
+            float bestTail = tailRight[0];
+            for (int lane = 1; lane < lanes; lane++) {
+                if (tailRight[lane] < bestTail) {
+                    bestTail = tailRight[lane];
+                    chosen = lane;
+                }
+            }
+        }
+
+        boolean wasEmpty = items.isEmpty();
+        it.lane = chosen;
+        it.x = w0;
+        ensureBitmap(it);
+        items.add(it);
+        if (wasEmpty) lastFrame = 0;
+        return true;
+    }
+
+    private void ensureBitmap(Item it) {
+        if (it.bmpRef != null && !it.bmpRef.bmp.isRecycled()) return;
+        CachedBmp hit = bmpCache.get(it.cacheKey);
+        if (hit != null && !hit.bmp.isRecycled()) {
+            hit.retain();
+            it.bmpRef = hit;
+            return;
+        }
+        int pad = Math.max(4, Math.round(stroke.getStrokeWidth() + Ui.dp(getContext(), 2)));
+        int bw = Math.max(4, (int) Math.ceil(it.width) + pad * 2);
+        int bh = Math.max(4, (int) Math.ceil(it.height) + pad);
+        Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        offCanvas.setBitmap(bmp);
+
+        Paint.FontMetrics fm = fill.getFontMetrics();
+        float baselineY = (bh - (fm.descent - fm.ascent)) / 2f - fm.ascent;
+        float emojiPad = Ui.dp(getContext(), 2);
+        fill.setColor(it.mine ? 0xFF7CF29C : 0xFFFFFFFF);
+        float cursorX = pad;
+        for (int s = 0, sn = it.segments.size(); s < sn; s++) {
+            Segment seg = it.segments.get(s);
+            if (seg.emoji != null) {
+                int size = seg.emoji.getBounds().width();
+                int et = Math.round(baselineY + (fm.ascent + fm.descent - size) / 2f);
+                int el = Math.round(cursorX + emojiPad);
+                seg.emoji.setBounds(el, et, el + size, et + size);
+                seg.emoji.draw(offCanvas);
+            } else if (seg.text != null) {
+                offCanvas.drawText(seg.text, cursorX, baselineY, stroke);
+                offCanvas.drawText(seg.text, cursorX, baselineY, fill);
+            }
+            cursorX += seg.width;
+        }
+        if (it.likes > 0) drawLikes(offCanvas, it, pad, baselineY);
+        offCanvas.setBitmap(null);
+
+        CachedBmp ref = new CachedBmp(bmp);
+        ref.retain();
+        bmpCache.put(it.cacheKey, ref);
+        bmpCacheBytes += ref.bytes;
+        trimBmpCache();
+        it.bmpRef = ref;
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        if (items.isEmpty() && pending.isEmpty()) { lastFrame = 0; return; }
+        if (items.isEmpty() && pending.isEmpty()) {
+            lastFrame = 0;
+            return;
+        }
         long now = android.os.SystemClock.uptimeMillis();
         float dt = lastFrame == 0 || paused ? 0 : Math.min(64, now - lastFrame);
         lastFrame = now;
-        // 一条弹幕约 9 秒横穿屏幕（标准速度）
         float pxPerMs = (getWidth() + Ui.dp(getContext(), 200)) / 9000f * SPEEDS[speedIndex()];
-        float line = lineHeight(), top = Ui.dp(getContext(), 28);
-        Paint.FontMetrics fm = fill.getFontMetrics();
+        float line = lineHeight(), top = blockTop(Ui.dp(getContext(), 28));
+
         for (Iterator<Item> i = items.iterator(); i.hasNext(); ) {
             Item it = i.next();
-            it.x -= dt * pxPerMs;
-            if (it.x + it.width < 0) { i.remove(); continue; }
-            float y = top + it.lane * line + (line - (fm.descent - fm.ascent)) / 2 - fm.ascent;
-            canvas.drawText(it.text, it.x, y, stroke);
-            fill.setColor(it.mine ? 0xFF7CF29C : 0xFFFFFFFF);
-            canvas.drawText(it.text, it.x, y, fill);
-            if (it.likes > 0) drawLikes(canvas, it, y);
-        }
-        // 有轨道空出时，把等待队列里的弹幕补上
-        if (!pending.isEmpty()) {
-            for (Iterator<Item> pi = pending.iterator(); pi.hasNext(); ) {
-                Item it = pi.next();
-                if (place(it)) pi.remove(); else break;
+            it.x -= dt * pxPerMs * it.speedFactor;
+            if (it.x + it.width < 0) {
+                i.remove();
+                recycleItem(it);
+                continue;
+            }
+            if (it.bmpRef == null || it.bmpRef.bmp.isRecycled()) {
+                ensureBitmap(it);
+            }
+            if (it.bmpRef != null && !it.bmpRef.bmp.isRecycled()) {
+                canvas.drawBitmap(it.bmpRef.bmp, it.x, top + it.lane * line, bmpPaint);
             }
         }
-        if (!items.isEmpty() && !paused) postInvalidateOnAnimation();
+
+        if (!pending.isEmpty() && !paused) {
+            int budget = Math.max(4, lanes());
+            int drained = 0;
+            for (Iterator<Item> pi = pending.iterator(); pi.hasNext() && drained < budget; ) {
+                Item it = pi.next();
+                if (place(it, it.mine)) {
+                    pi.remove();
+                    drained++;
+                } else {
+                    break;
+                }
+            }
+        }
+        if ((!items.isEmpty() || !pending.isEmpty()) && !paused) {
+            postInvalidateOnAnimation();
+        }
     }
 
-    private void drawLikes(Canvas canvas, Item it, float baselineY) {
+    private void drawLikes(Canvas canvas, Item it, float startX, float baselineY) {
         if (likeIcon == null || it.iconSize <= 0) return;
-        float x = it.x + it.textWidth + Ui.dp(getContext(), 4);
+        float x = startX + it.textWidth + Ui.dp(getContext(), 4);
         float top = baselineY - fill.getTextSize() * 0.92f;
         int l = (int) x, t = (int) top, r = (int) (x + it.iconSize), b = (int) (top + it.iconSize);
         likeIcon.setBounds(l, t, r, b);
         likeIcon.setTint(it.mine ? 0xFF7CF29C : 0xFFFFFFFF);
         likeIcon.draw(canvas);
         if (!it.likesText.isEmpty()) {
-            canvas.drawText(it.likesText, r + Ui.dp(getContext(), 2), baselineY, fill);
+            float tx = r + Ui.dp(getContext(), 2);
+            canvas.drawText(it.likesText, tx, baselineY, stroke);
+            canvas.drawText(it.likesText, tx, baselineY, fill);
         }
     }
 }

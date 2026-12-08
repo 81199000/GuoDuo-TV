@@ -112,6 +112,8 @@ public final class TvSettings {
                         toggle("dm_on", "弹幕显示", DanmakuView.enabled(), null),
                         choice("dm_speed", "弹幕速度", DanmakuView.SPEED_LABELS, DanmakuView.speedIndex(), null),
                         choice("dm_size", "弹幕字号", DanmakuView.SIZE_LABELS, DanmakuView.sizeIndex(), null),
+                        choice("dm_lines", "显示行数", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), "最多同时显示几行；选「不限」按画面大小自动排"),
+                        choice("dm_place", "显示位置", DanmakuView.PLACE_LABELS, DanmakuView.placeIndex(), "选了行数上限后，这几行放在弹幕区的顶部、中部还是底部"),
                         choice("dm_alpha", "弹幕透明", alphaLabels(), DanmakuView.alphaIndex(), null)))
                 .put(group("提醒", "仅在播放时提示。",
                         toggle("care_remind", "久看提醒", WatchCare.remindOn(), "连续观看每满 1 小时提示一次"),
@@ -206,6 +208,8 @@ public final class TvSettings {
             case "dm_on": e.putBoolean("dm_on", on).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_speed": e.putInt("dm_speed", clamp(i, DanmakuView.SPEED_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_size": e.putInt("dm_size", clamp(i, DanmakuView.SIZE_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
+            case "dm_lines": e.putInt("dm_lines", clamp(i, DanmakuView.LINES.length)).commit(); PlaybackControl.danmakuChanged(); break;
+            case "dm_place": e.putInt("dm_place", clamp(i, DanmakuView.PLACE_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_alpha": e.putInt("dm_alpha", clamp(i, DanmakuView.ALPHAS.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "theme": Ui.saveMode(clamp(i, THEME.length)); onTv(r -> r.applyThemeInPlace("theme")); break;
             case "dark_start": case "dark_end": {
