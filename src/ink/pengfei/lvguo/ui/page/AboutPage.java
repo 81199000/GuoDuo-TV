@@ -29,7 +29,7 @@ public class AboutPage extends Page {
             ink.pengfei.lvguo.R.drawable.family_yinduo, ink.pengfei.lvguo.R.drawable.family_douduo,
             ink.pengfei.lvguo.R.drawable.family_guoduo, ink.pengfei.lvguo.R.drawable.family_oneduo};
     private static final String[][] FAMILY = {
-            {"音多 YinDuo", "五家音乐聚合播放器，鱼池歌词（iPhone）"},
+            {"音多 YinDuo", "音乐本无门户，多平台聚合（iPhone）"},
             {"抖多 DouDuo", "第三方抖音客户端"},
             {"果多 GuoDuo", "红果短剧客户端"},
             {"一键签 OneDuo", "电脑一键签名装机"},
