@@ -24,7 +24,7 @@ import java.util.Map;
  * TV 端高性能低功耗弹幕视图：
  * 1. 离屏 Bitmap 绘制缓存（首次生成时渲染描边+文本+表情+赞数，每帧仅 drawBitmap 贴图）；
  * 2. 引用计数 + LRU（上限 80 张 / 8 MiB）管理缓存 Bitmap，配合 Item 对象池消除绘制循环 GC；
- * 3. 轨道尾部追赶碰撞检测 + ~30fps 低功耗帧率节流，暂停/离屏/空队列即刻停帧省电。
+ * 3. 轨道尾部追赶碰撞检测；帧率跟屏幕刷新同步（电视 60Hz，上游 30fps 节流会让大屏上的弹幕一卡一卡），暂停/离屏/空队列即刻停帧省电。
  */
 public class DanmakuView extends View {
     public static final float[] SPEEDS = {0.7f, 1f, 1.4f};
@@ -39,7 +39,6 @@ public class DanmakuView extends View {
     public static final String[] PLACE_LABELS = {"顶部", "中部", "底部"};
     /** 同屏弹幕上限（固定「正常」档）：超出的先排队，不丢 */
     private static final int ITEM_CAP = 32;
-    private static final long FRAME_INTERVAL_MS = 32L;
     private static final int MAX_POOL = 64;
     private static final int MAX_BMP_CACHE = 80;
     private static final int MAX_BMP_BYTES = 8 * 1024 * 1024;
@@ -186,7 +185,7 @@ public class DanmakuView extends View {
         paused = value;
         lastFrame = 0;
         if (!paused && (!items.isEmpty() || !pending.isEmpty())) {
-            postInvalidateDelayed(FRAME_INTERVAL_MS);
+            postInvalidateOnAnimation();
         }
     }
 
@@ -528,7 +527,7 @@ public class DanmakuView extends View {
             }
         }
         if ((!items.isEmpty() || !pending.isEmpty()) && !paused) {
-            postInvalidateDelayed(FRAME_INTERVAL_MS);
+            postInvalidateOnAnimation();
         }
     }
 
