@@ -97,6 +97,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private boolean bulletsTimed;
     private int bulletNext,bulletLastPosition;
     private String bulletVid;
+    /** 当前这批弹幕属于哪部剧：同一部剧换集时屏幕上的弹幕不清，接着飞完 */
+    private String bulletSid;
+    /** 屏幕上已经有弹幕在飞（换集期间保持流动，不因新集还没出画面而停住） */
+    private boolean danmakuFlowing;
     // 找剧模式：一队推荐短剧，上/下切换下一部；某部看进去后可「只看这部」退出找剧。
     private android.widget.ImageView switchCover,outgoingImage;
     private View incomingMask;
@@ -1332,7 +1336,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         }
         sw("videoReady reason="+reason+" cover="+(switchCover!=null&&switchCover.getVisibility()==View.VISIBLE)+" mask="+(incomingMask!=null&&incomingMask.getVisibility()==View.VISIBLE)+" outgoing="+(outgoingFrame!=null&&outgoingFrame.getVisibility()==View.VISIBLE));
         if(curtainUp){final int ct=curtainToken;final long since=android.os.SystemClock.elapsedRealtime();ui.post(()->revealWhenVisible(ct,since));}
-        firstFrame=true;buffering=false;feedErrors=0;decodeBusyRetries=0;media.setVolume(1f,1f);setLoading(false,null);hideEpisodeCard();paintFeedActions();applyOverlayPrefs();
+        firstFrame=true;danmakuFlowing=false;buffering=false;feedErrors=0;decodeBusyRetries=0;media.setVolume(1f,1f);setLoading(false,null);hideEpisodeCard();paintFeedActions();applyOverlayPrefs();
         // 取消延时封面（或淡出已展示的封面）；若还在推拉滑入中则淡出黑遮罩直接露出新剧视频
         int slideDir=pendingSlideDir;pendingSlideDir=0;
         if(switchCover!=null && switchCover.getVisibility()==View.VISIBLE){
@@ -1527,7 +1531,9 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     private void refreshPauseState() {
         ink.pengfei.lvguo.remote.PlaybackControl.paused(paused);
-        if(danmaku!=null)danmaku.setPaused(paused||ended||!firstFrame);
+        // 换集时 firstFrame 会回到 false：同一部剧里换集期间弹幕不暂停（继续飞完），否则「不清屏」也是停在原地。
+        // 第一次起播（还没出过画面）、用户暂停、播完才停。
+        if(danmaku!=null)danmaku.setPaused(paused||ended||(!firstFrame && !danmakuFlowing));
         if(playButton!=null){playButton.setContentDescription(ended?"重播本集":paused?"播放":"暂停");Ui.icon(playButton,(paused||ended)?IconView.PLAY:IconView.PAUSE,playButton.getCurrentTextColor(),20);}
         centerToggle.setContentDescription(ended?"重播本集":paused?"播放":"暂停");
         centerToggleIcon.setType((paused || ended)?IconView.PLAY:IconView.PAUSE);
@@ -3379,8 +3385,13 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
 
     private void loadDanmaku(final int seq,final Episode episode){
         if(episode==null || episode.vid==null || episode.vid.equals(bulletVid))return;
-        bullets.clear();bulletsTimed=false;bulletNext=0;bulletLastPosition=0;bulletVid=episode.vid;
-        if(danmaku!=null)danmaku.clear();
+        // 同一部剧换集：不清屏，已经在飞的弹幕飞完，新集的弹幕从右边接着进来（短剧一集很短，老清屏会一直断断停停）。
+        // 换了另一部剧 / 设置里重新加载（bulletVid 被置空）仍然清屏，免得上一部的弹幕飘在下一部上。
+        final boolean sameSeries=bulletVid!=null && seriesId!=null && seriesId.equals(bulletSid);
+        bullets.clear();bulletsTimed=false;bulletNext=0;bulletLastPosition=0;bulletVid=episode.vid;bulletSid=seriesId;
+        danmakuFlowing=sameSeries && danmaku!=null && danmaku.active()>0;
+        if(danmaku!=null && !sameSeries)danmaku.clear();
+        if(danmakuFlowing)danmaku.setPaused(paused);     // 上一集播完时弹幕被暂停了：换集后让还在飞的接着走
         if(!ink.pengfei.lvguo.ui.widget.DanmakuView.enabled())return;
         final String sid=seriesId,vid=episode.vid;
         final int durSec=episode.durationSec;
@@ -3443,6 +3454,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 "弹幕\t"+(on?"开启":"关闭"),
                 "滚动速度\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SPEED_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.speedIndex()],
                 "文字大小\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex()],
+                "显示行数\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex()],
+                "显示位置\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex()],
                 "不透明度\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS[ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex()]+"%"));
         options("弹幕设置",labels,-1,focus,n->{
             if(n==0)options("弹幕开关",Arrays.asList("开启","关闭"),on?0:1,k->{
@@ -3451,8 +3464,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 afterDanmakuChange(0);});
             else if(n==1)options("滚动速度",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SPEED_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.speedIndex(),k->{prefs.edit().putInt("dm_speed",k).apply();afterDanmakuChange(1);});
             else if(n==2)options("文字大小",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex(),k->{prefs.edit().putInt("dm_size",k).apply();afterDanmakuChange(2);});
+            else if(n==3)options("显示行数",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex(),k->{prefs.edit().putInt("dm_lines",k).apply();afterDanmakuChange(3);});
+            else if(n==4)options("显示位置",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex(),k->{prefs.edit().putInt("dm_place",k).apply();afterDanmakuChange(4);});
             else{List<String> a=new ArrayList<>();for(int x:ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS)a.add(x+"%");
-                options("不透明度",a,ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex(),k->{prefs.edit().putInt("dm_alpha",k).apply();afterDanmakuChange(3);});}
+                options("不透明度",a,ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex(),k->{prefs.edit().putInt("dm_alpha",k).apply();afterDanmakuChange(5);});}
         });
     }
     /** 手机上改了弹幕设置：立即作用到正在播放的画面（不重开菜单）。 */

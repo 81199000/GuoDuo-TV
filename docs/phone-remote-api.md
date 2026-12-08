@@ -8,7 +8,7 @@
 电视开着果多时，会在局域网广播 mDNS / DNS-SD 服务：
 
 - 类型：`_guoduo._tcp`
-- 名称：`果多 · <电视型号>`（例：`果多 · MiTV-MFFU0`）
+- 名称：默认 `果多TV`（用户在电视上改过名字则用用户的）；多台电视靠 TXT 里的 `id` 区分，型号在 `/api/pair/info` 的 `model` 字段
 - TXT：`id=<电视固定编号>`、`api=1`、`app=guoduo-tv`
 - 端口：服务实际端口
 

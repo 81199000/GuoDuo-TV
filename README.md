@@ -12,6 +12,7 @@
 
 ## 同系列项目
 
+- **[音多 YinDuo](https://github.com/81199000/YinDuo)**：音乐本无门户：多平台音乐聚合播放器，Metal 鱼池和歌词落水，iPhone 专用，适配折叠屏。
 - **[DouDuo](https://github.com/81199000/DouDuo)**：第三方抖音客户端，原生 SwiftUI，适配折叠屏内屏 / iPad，推荐、评论、私信、直播都能用。
 - **[GuoDuo](https://github.com/81199000/GuoDuo)**：红果短剧第三方客户端，原生播放，适配折叠屏 / iPad，和 GuoDuo TV 联动。
 - **[GuoDuo TV](https://github.com/81199000/GuoDuo-TV)**（本项目）：GuoDuo 的安卓电视 / 投影仪版：遥控器刷剧，手机扫码当遥控器，和手机版互相接着看。
@@ -175,7 +176,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 export ANDROID_SDK_ROOT=/opt/homebrew/share/android-commandlinetools
 # 调试包用 Android 自带的 debug 签名
 export LVGUO_KEYSTORE=~/.android/debug.keystore LVGUO_STORE_PASSWORD=android LVGUO_KEY_PASSWORD=android
-export LVGUO_APPLICATION_ID=me.rrmm.guoduo.tv LVGUO_APP_LABEL=GuoDuo LVGUO_OUTPUT_NAMES=guoduo-tv.apk
+export LVGUO_APPLICATION_ID=me.rrmm.guoduo.tv LVGUO_APP_LABEL=果多TV LVGUO_OUTPUT_NAMES=guoduo-tv.apk
 LVGUO_VERSION_NAME=0.6.6 LVGUO_VERSION_CODE=95 python3 build_local.py   # → out/guoduo-tv.apk
 ```
 

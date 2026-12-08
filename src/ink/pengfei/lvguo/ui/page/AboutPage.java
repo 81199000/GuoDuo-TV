@@ -10,15 +10,30 @@ import android.widget.TextView;
 
 import ink.pengfei.lvguo.ui.Page;
 import ink.pengfei.lvguo.ui.Ui;
+import ink.pengfei.lvguo.ui.widget.FocusScrollView;
 import ink.pengfei.lvguo.ui.widget.RoundFrame;
 
 /**
- * 关于：展示图标、名称、版本号、播放模块版本与开源地址二维码，右屏为免责声明。
+ * 关于：展示图标、名称、版本号、播放模块版本、开源地址二维码与我们的抖音码，右屏为免责声明。
  * 发现新版本时这里出现唯一的「更新」按钮（签名模块类更新只在这里提示，不弹首页弹窗）。
  */
 public class AboutPage extends Page {
     public static final String GITHUB = "https://github.com/Amor5207/lvguo-core";
+    /** 我们的官方抖音号 */
+    public static final String DOUYIN_NAME = "無為";
+    public static final String DOUYIN_ID = "102071606";
     private View updateAction;
+    private View familyBlock;
+    /** 同系列 App：名字、一句话（图标见 FAMILY_ICON）。每个 App 里不列它自己（果多 TV 不列果多 TV）。 */
+    private static final int[] FAMILY_ICON = {
+            ink.pengfei.lvguo.R.drawable.family_yinduo, ink.pengfei.lvguo.R.drawable.family_douduo,
+            ink.pengfei.lvguo.R.drawable.family_guoduo, ink.pengfei.lvguo.R.drawable.family_oneduo};
+    private static final String[][] FAMILY = {
+            {"音多 YinDuo", "音乐本无门户，多平台聚合（iPhone）"},
+            {"抖多 DouDuo", "第三方抖音客户端"},
+            {"果多 GuoDuo", "红果短剧客户端"},
+            {"一键签 OneDuo", "电脑一键签名装机"},
+    };
 
     @Override protected View build() {
         FrameLayout root = new FrameLayout(ctx);
@@ -79,8 +94,37 @@ public class AboutPage extends Page {
         ghText.addView(scan, scl);
         LinearLayout.LayoutParams gtl = Ui.lp(-2, -2); gtl.leftMargin = Ui.dp(ctx, 14);
         gh.addView(ghText, gtl);
-        LinearLayout.LayoutParams ghl = Ui.lp(-2, -2); ghl.topMargin = Ui.dp(ctx, 26);
+        LinearLayout.LayoutParams ghl = Ui.lp(-1, -2); ghl.topMargin = Ui.dp(ctx, 22);
         left.addView(gh, ghl);
+
+        // 我们的抖音：官方抖音码，手机打开抖音扫一扫
+        LinearLayout dy = Ui.row(ctx);
+        dy.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.padding(dy, 10, 10, 18, 10);
+        dy.setBackground(Ui.round(ctx, Ui.SURFACE, 16));
+        RoundFrame dyFrame = new RoundFrame(ctx, 48);
+        ImageView dyCode = new ImageView(ctx);
+        dyCode.setImageResource(ink.pengfei.lvguo.R.drawable.douyin_code);
+        dyCode.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        dyFrame.addView(dyCode, new FrameLayout.LayoutParams(-1, -1));
+        dy.addView(dyFrame, Ui.lp(Ui.dp(ctx, 96), Ui.dp(ctx, 96)));
+        LinearLayout dyText = Ui.column(ctx);
+        dyText.addView(Ui.text(ctx, "抖音 · " + DOUYIN_NAME, 14, Ui.TEXT, true));
+        TextView dyId = Ui.text(ctx, "抖音号 " + DOUYIN_ID, 13, Ui.ACCENT_TEXT, false);
+        LinearLayout.LayoutParams dil = Ui.lp(-2, -2); dil.topMargin = Ui.dp(ctx, 5);
+        dyText.addView(dyId, dil);
+        TextView dyScan = Ui.text(ctx, "抖音扫一扫，看教程和新功能", 12, Ui.TEXT_3, false);
+        LinearLayout.LayoutParams dsl = Ui.lp(-2, -2); dsl.topMargin = Ui.dp(ctx, 5);
+        dyText.addView(dyScan, dsl);
+        LinearLayout.LayoutParams dtl = Ui.lp(-2, -2); dtl.leftMargin = Ui.dp(ctx, 14);
+        dy.addView(dyText, dtl);
+        LinearLayout.LayoutParams dyl = Ui.lp(-1, -2); dyl.topMargin = Ui.dp(ctx, 12);
+        left.addView(dy, dyl);
+
+        // 我们的其他 App：只展示，不跳转；整块可聚焦，遥控器下移时页面跟着滚到这里
+        familyBlock = family();
+        LinearLayout.LayoutParams fl = Ui.lp(-1, -2); fl.topMargin = Ui.dp(ctx, 12); fl.bottomMargin = Ui.dp(ctx, 24);
+        left.addView(familyBlock, fl);
         int leftW = Math.min(Ui.dp(ctx, 340), (int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.36f));
         panes.addView(left, Ui.lp(leftW, -2));
 
@@ -111,8 +155,48 @@ public class AboutPage extends Page {
         LinearLayout.LayoutParams rl = Ui.lp(0, -2, 1); rl.leftMargin = Ui.dp(ctx, 64);
         panes.addView(right, rl);
 
-        root.addView(panes, new FrameLayout.LayoutParams(-1, -1));
+        FocusScrollView scroll = new FocusScrollView(ctx);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(panes, new FrameLayout.LayoutParams(-1, -2));
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         return root;
+    }
+
+    private LinearLayout family() {
+        LinearLayout box = Ui.column(ctx);
+        Ui.padding(box, 14, 12, 14, 12);
+        box.setFocusable(true);
+        box.setBackground(Ui.focusRing(ctx, false));
+        box.setOnFocusChangeListener((v, has) -> v.setBackground(Ui.focusRing(ctx, has)));
+        box.addView(Ui.text(ctx, "我们的其他 App", 14, Ui.TEXT, true));
+        for (int i = 0; i < FAMILY.length; i++) {
+            String[] f = FAMILY[i];
+            LinearLayout r = Ui.row(ctx);
+            RoundFrame frame = new RoundFrame(ctx, 8);
+            ImageView ic = new ImageView(ctx);
+            ic.setImageResource(FAMILY_ICON[i]);
+            ic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            frame.addView(ic, new FrameLayout.LayoutParams(-1, -1));
+            r.addView(frame, Ui.lp(Ui.dp(ctx, 32), Ui.dp(ctx, 32)));
+            LinearLayout t = Ui.column(ctx);
+            TextView n = Ui.text(ctx, f[0], 13, Ui.TEXT, true);
+            n.setSingleLine(true);
+            TextView d = Ui.text(ctx, f[1], 12, Ui.TEXT_3, false);
+            d.setSingleLine(true);
+            LinearLayout.LayoutParams dl = Ui.lp(-2, -2); dl.topMargin = Ui.dp(ctx, 2);
+            t.addView(n, Ui.lp(-2, -2));
+            t.addView(d, dl);
+            LinearLayout.LayoutParams tl = Ui.lp(0, -2, 1); tl.leftMargin = Ui.dp(ctx, 12);
+            r.addView(t, tl);
+            LinearLayout.LayoutParams rl = Ui.lp(-1, -2); rl.topMargin = Ui.dp(ctx, 10);
+            box.addView(r, rl);
+        }
+        TextView dl = Ui.text(ctx, "下载：oneduo.app", 13, Ui.ACCENT_TEXT, true);
+        LinearLayout.LayoutParams dll = Ui.lp(-2, -2); dll.topMargin = Ui.dp(ctx, 12);
+        box.addView(dl, dll);
+        return box;
     }
 
     @Override public void onShow() { focusFirst(); }
