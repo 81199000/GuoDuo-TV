@@ -13,11 +13,14 @@ import ink.pengfei.lvguo.ui.Ui;
 import ink.pengfei.lvguo.ui.widget.RoundFrame;
 
 /**
- * 关于：展示图标、名称、版本号、播放模块版本与开源地址二维码，右屏为免责声明。
+ * 关于：展示图标、名称、版本号、播放模块版本、开源地址二维码与我们的抖音码，右屏为免责声明。
  * 发现新版本时这里出现唯一的「更新」按钮（签名模块类更新只在这里提示，不弹首页弹窗）。
  */
 public class AboutPage extends Page {
     public static final String GITHUB = "https://github.com/Amor5207/lvguo-core";
+    /** 我们的官方抖音号 */
+    public static final String DOUYIN_NAME = "無為";
+    public static final String DOUYIN_ID = "102071606";
     private View updateAction;
 
     @Override protected View build() {
@@ -79,8 +82,32 @@ public class AboutPage extends Page {
         ghText.addView(scan, scl);
         LinearLayout.LayoutParams gtl = Ui.lp(-2, -2); gtl.leftMargin = Ui.dp(ctx, 14);
         gh.addView(ghText, gtl);
-        LinearLayout.LayoutParams ghl = Ui.lp(-2, -2); ghl.topMargin = Ui.dp(ctx, 26);
+        LinearLayout.LayoutParams ghl = Ui.lp(-1, -2); ghl.topMargin = Ui.dp(ctx, 22);
         left.addView(gh, ghl);
+
+        // 我们的抖音：官方抖音码，手机打开抖音扫一扫
+        LinearLayout dy = Ui.row(ctx);
+        dy.setGravity(Gravity.CENTER_VERTICAL);
+        Ui.padding(dy, 10, 10, 18, 10);
+        dy.setBackground(Ui.round(ctx, Ui.SURFACE, 16));
+        RoundFrame dyFrame = new RoundFrame(ctx, 48);
+        ImageView dyCode = new ImageView(ctx);
+        dyCode.setImageResource(ink.pengfei.lvguo.R.drawable.douyin_code);
+        dyCode.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        dyFrame.addView(dyCode, new FrameLayout.LayoutParams(-1, -1));
+        dy.addView(dyFrame, Ui.lp(Ui.dp(ctx, 96), Ui.dp(ctx, 96)));
+        LinearLayout dyText = Ui.column(ctx);
+        dyText.addView(Ui.text(ctx, "抖音 · " + DOUYIN_NAME, 14, Ui.TEXT, true));
+        TextView dyId = Ui.text(ctx, "抖音号 " + DOUYIN_ID, 13, Ui.ACCENT_TEXT, false);
+        LinearLayout.LayoutParams dil = Ui.lp(-2, -2); dil.topMargin = Ui.dp(ctx, 5);
+        dyText.addView(dyId, dil);
+        TextView dyScan = Ui.text(ctx, "抖音扫一扫，看教程和新功能", 12, Ui.TEXT_3, false);
+        LinearLayout.LayoutParams dsl = Ui.lp(-2, -2); dsl.topMargin = Ui.dp(ctx, 5);
+        dyText.addView(dyScan, dsl);
+        LinearLayout.LayoutParams dtl = Ui.lp(-2, -2); dtl.leftMargin = Ui.dp(ctx, 14);
+        dy.addView(dyText, dtl);
+        LinearLayout.LayoutParams dyl = Ui.lp(-1, -2); dyl.topMargin = Ui.dp(ctx, 12);
+        left.addView(dy, dyl);
         int leftW = Math.min(Ui.dp(ctx, 340), (int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.36f));
         panes.addView(left, Ui.lp(leftW, -2));
 
