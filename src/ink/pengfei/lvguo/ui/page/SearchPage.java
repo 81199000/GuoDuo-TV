@@ -73,21 +73,29 @@ public class SearchPage extends Page {
                 new int[]{Ui.alpha(Ui.BG,0xF4),Ui.alpha(Ui.BG,0xFA),Ui.BG}));   // 搜索页用干净纯色底，不透出背后的模糊剧照
         root.addView(pageShade,new FrameLayout.LayoutParams(-1,-1));
 
+        // 上方固定：标题 + 搜索框 + 扫码二维码；下方内容单独滚动，不会穿透到固定区域
+        LinearLayout page = Ui.column(ctx);
+        root.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout fixedTop = Ui.row(ctx);
+        fixedTop.setPadding(Ui.dp(ctx, 48), Ui.dp(ctx, 20), Ui.dp(ctx, 48), Ui.dp(ctx, 8));
+        fixedTop.setClipChildren(false);
+        fixedTop.setClipToPadding(false);
+        page.addView(fixedTop, Ui.lp(-1, -2));
+        LinearLayout head = Ui.column(ctx);
+        head.setPadding(0, Ui.dp(ctx, 6), 0, 0);
+        fixedTop.addView(head, Ui.lp(0, -2, 1f));
+
         mScroll = new FocusScrollView(ctx);
         mScroll.setVerticalScrollBarEnabled(false);
         mScroll.setFillViewport(true);
         mScroll.setClipChildren(false);
+        page.addView(mScroll, Ui.lp(-1, 0, 1f));
 
         LinearLayout col = Ui.column(ctx);
-        // 右侧留给手机扫码卡片
-        col.setPadding(Ui.dp(ctx, 48), Ui.dp(ctx, 28), Ui.dp(ctx, 48), Ui.dp(ctx, 40));
+        col.setPadding(Ui.dp(ctx, 48), Ui.dp(ctx, 12), Ui.dp(ctx, 48), Ui.dp(ctx, 40));
         col.setClipChildren(false);
         col.setClipToPadding(false);
-        FrameLayout scrollBody = new FrameLayout(ctx);   // 内容 + 右上角二维码一起滚动
-        scrollBody.setClipChildren(false);
-        scrollBody.addView(col, new FrameLayout.LayoutParams(-1, -2));
-        mScroll.addView(scrollBody, new FrameLayout.LayoutParams(-1, -2));
-        root.addView(mScroll, new FrameLayout.LayoutParams(-1, -1));
+        mScroll.addView(col, new FrameLayout.LayoutParams(-1, -2));
 
         LinearLayout header=Ui.row(ctx);
         LinearLayout titles=Ui.column(ctx);
@@ -96,7 +104,7 @@ public class SearchPage extends Page {
         LinearLayout.LayoutParams subLp=Ui.lp(-1,-2);subLp.topMargin=Ui.dp(ctx,8);sub.setVisibility(View.GONE);titles.addView(sub,subLp);
         header.addView(titles,Ui.lp(0,-2,1));
         header.setGravity(Gravity.CENTER_VERTICAL);
-        col.addView(header,Ui.lp(-1,-2));
+        head.addView(header,Ui.lp(-1,-2));
 
         // ---- 搜索框
         LinearLayout box = Ui.row(ctx);
@@ -135,17 +143,17 @@ public class SearchPage extends Page {
         go.setOnFocusChangeListener((v,focus)->Ui.tile(go,focus,false,100));
         go.setOnClickListener(v->doSearch(mInput.getText().toString()));
         box.addView(go);
-        // 搜索框 + 「用手机输入」并排一行
+        // 搜索框固定在上方，二维码在它右侧，互不遮挡
         LinearLayout searchRow = Ui.row(ctx);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.addView(box, Ui.lp(0, -2, 1f));
         LinearLayout.LayoutParams boxLp = Ui.lp(-1, -2);
-        boxLp.topMargin = Ui.dp(ctx, 18);
-        boxLp.rightMargin = Ui.dp(ctx, QR_CARD_DP + 24);   // 右上角留给「扫码输入」二维码
-        col.addView(searchRow, boxLp);
-        // 二维码跟着搜索框走（放在滚动内容里），往下翻结果时一起滚走，不挡卡片
+        boxLp.topMargin = Ui.dp(ctx, 14);
+        head.addView(searchRow, boxLp);
         mQrCard = buildQrCard();
-        scrollBody.addView(mQrCard, qrLp());
+        LinearLayout.LayoutParams qrLp = Ui.lp(Ui.dp(ctx, QR_CARD_DP), -2);
+        qrLp.leftMargin = Ui.dp(ctx, 24);
+        fixedTop.addView(mQrCard, qrLp);
 
 
         mInput.setOnFocusChangeListener((v, has) -> {
@@ -257,45 +265,35 @@ public class SearchPage extends Page {
         LinearLayout.LayoutParams moreLp=Ui.lp(-1,Ui.dp(ctx,46));moreLp.topMargin=Ui.dp(ctx,18);
         mResultBox.addView(searchMore,moreLp);
         mScroll.getViewTreeObserver().addOnScrollChangedListener(()->{
-            if(mScroll.isShown() && searchHasMore && !searchBusy && !searchFailed && ((View)mScroll.getChildAt(0)).getHeight()-mScroll.getScrollY()-mScroll.getHeight()<Ui.dp(ctx,400))loadSearchPage();
+            if(mScroll.isShown() && searchHasMore && !searchBusy && !searchFailed && mScroll.getChildAt(0).getHeight()-mScroll.getScrollY()-mScroll.getHeight()<Ui.dp(ctx,400))loadSearchPage();
         });
 
         return root;
     }
 
-    // ------------------------------------------------------------ 扫码输入（直接显示在页面右上角，输入法弹出来也挡不住）
+    // ------------------------------------------------------------ 扫码输入（固定在搜索框右侧）
 
-    private static final int QR_CARD_DP = 132;
+    private static final int QR_CARD_DP = 104;
     private View mQrCard;
     private android.widget.ImageView mQr;
     private TextView mQrHint;
-
-    private FrameLayout.LayoutParams qrLp() {
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(ctx, QR_CARD_DP), -2, Gravity.TOP | Gravity.END);
-        lp.topMargin = Ui.dp(ctx, 22); lp.rightMargin = Ui.dp(ctx, 48);
-        return lp;
-    }
 
     private View buildQrCard() {
         LinearLayout card = Ui.column(ctx);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setBackground(Ui.round(ctx, Ui.SURFACE, 16));
-        Ui.padding(card, 10, 10, 10, 10);
+        Ui.padding(card, 8, 8, 8, 8);
         FrameLayout box = new FrameLayout(ctx);
         box.setBackground(Ui.round(ctx, 0xFFFFFFFF, 10));
         mQr = new android.widget.ImageView(ctx);
-        int qr = Ui.dp(ctx, QR_CARD_DP - 32);
+        int qr = Ui.dp(ctx, QR_CARD_DP - 28);
         FrameLayout.LayoutParams ql = new FrameLayout.LayoutParams(qr, qr, Gravity.CENTER);
         box.addView(mQr, ql);
-        card.addView(box, Ui.lp(Ui.dp(ctx, QR_CARD_DP - 20), Ui.dp(ctx, QR_CARD_DP - 20)));
+        card.addView(box, Ui.lp(Ui.dp(ctx, QR_CARD_DP - 16), Ui.dp(ctx, QR_CARD_DP - 16)));
         mQrHint = Ui.text(ctx, "手机扫码输入", 12, Ui.TEXT_2, true);
         mQrHint.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams hl = Ui.lp(-1, -2); hl.topMargin = Ui.dp(ctx, 8);
+        LinearLayout.LayoutParams hl = Ui.lp(-1, -2); hl.topMargin = Ui.dp(ctx, 6);
         card.addView(mQrHint, hl);
-        TextView sub = Ui.text(ctx, "手机打字 · 电视同步", 10, Ui.TEXT_4, false);
-        sub.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams sl = Ui.lp(-1, -2); sl.topMargin = Ui.dp(ctx, 2);
-        card.addView(sub, sl);
         refreshQr(0);
         return card;
     }

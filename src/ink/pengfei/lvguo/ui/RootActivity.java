@@ -953,10 +953,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mTopNavItems.add(t); mTopNavTab.put(t, tab);
     }
 
+    /** 顶部导航里对应当前页的那一项：搜索页对应「搜索」，不再算作「首页」。 */
+    private int topNavCurrent() { return mCur == TAB_SEARCH ? ACT_SEARCH : navIndex(mCur); }
+
     /** 当前页：亮白粗体 + 淡玻璃底；聚焦：白底黑字（tvOS 语言）。 */
     private void paintTopNav() {
         if (mTopNav == null) return;
-        int cur = navIndex(mCur);
+        int cur = topNavCurrent();
         for (TextView t : mTopNavItems) {
             Integer tab = mTopNavTab.get(t);
             boolean on = tab != null && tab == cur || tab != null && tab == ACT_SETTINGS && mCur == TAB_MINE;
@@ -980,7 +983,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     /** 焦点放到顶部导航的当前页那一项。 */
     public void focusTopNav() {
         if (mTopNav == null || mTopNav.getVisibility() != View.VISIBLE) return;
-        int cur = navIndex(mCur);
+        int cur = topNavCurrent();
         for (TextView t : mTopNavItems) {
             Integer tab = mTopNavTab.get(t);
             if (tab != null && (tab == cur || tab == ACT_SETTINGS && mCur == TAB_MINE)) { t.requestFocus(); return; }
