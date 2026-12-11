@@ -59,6 +59,8 @@ public final class App extends Application {
         iid = deviceId;
         cdid = deviceId;
         ink.pengfei.lvguo.media.PlaybackCompatibility.initialize();
+        // 切换账号：在核心加载前把目标账号的登录与本地库换进数据目录
+        ink.pengfei.lvguo.net.Accounts.applyPending(this, mPrefs);
         ink.pengfei.lvguo.core.CoreBridge.init(this);
         ink.pengfei.lvguo.net.LibrarySync.init();
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {

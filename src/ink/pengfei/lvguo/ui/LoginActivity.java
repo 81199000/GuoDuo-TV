@@ -50,7 +50,7 @@ public class LoginActivity extends Activity {
         super.onCreate(b);
         if (ink.pengfei.lvguo.care.RestMode.enforce(this)){ink.pengfei.lvguo.ui.StartupGate.drawn();return;}   // 强制休息时段内：直接进休息页
         // 已登录直接进主界面，不先建一遍登录页（启动 Activity 每次冷启动都会经过这里）
-        if (Session.loggedIn()) { finishToApp(); return; }
+        if (Session.loggedIn() && !ink.pengfei.lvguo.net.Accounts.adding()) { finishToApp(); return; }
         Ui.adaptScreen(this);
         Ui.applyTheme(this);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Ui.BG));
@@ -145,7 +145,7 @@ public class LoginActivity extends Activity {
         LinearLayout left = Ui.column(this);
         boolean expired = ink.pengfei.lvguo.net.Session.wasExpired();
         loginExpired = expired;
-        TextView title = Ui.text(this, expired ? "请重新扫码登录" : "用红果 App 扫码登录",
+        TextView title = Ui.text(this, expired ? "请重新扫码登录" : qrTitle(),
                 narrow ? 19 : compact ? 23 : 28, Ui.TEXT, true);
         loginTitle = title;
         if (expired) {
@@ -633,7 +633,7 @@ public class LoginActivity extends Activity {
         }
         phoneMode = phone;
         paintTabs();
-        if (loginTitle != null) loginTitle.setText(phone ? "手机号登录" : (loginExpired ? "请重新扫码登录" : "用红果 App 扫码登录"));
+        if (loginTitle != null) loginTitle.setText(phone ? "手机号登录" : (loginExpired ? "请重新扫码登录" : qrTitle()));
         qrSide.setVisibility(phone ? View.GONE : View.VISIBLE);
         fillSteps(phone ? PHONE_STEPS : QR_STEPS);
         phoneForm.setVisibility(phone ? View.VISIBLE : View.GONE);
@@ -736,7 +736,7 @@ public class LoginActivity extends Activity {
         if (ink.pengfei.lvguo.care.RestMode.enforce(this)) return;
         if(startupFrameDrawn)ink.pengfei.lvguo.ui.StartupGate.drawn();
         active = true;
-        if (Session.loggedIn()) { finishToApp(); return; }
+        if (Session.loggedIn() && !ink.pengfei.lvguo.net.Accounts.adding()) { finishToApp(); return; }
         if (!phoneMode) {
             if (login == null || codeExpiresAt == 0 || codeExpiresAt <= System.currentTimeMillis()) newCode();
             else { tick(); poll(generation); }   // 暂停期间轮询链已断，码还有效就接着轮询
@@ -812,7 +812,12 @@ public class LoginActivity extends Activity {
         });
     }
 
+    private static String qrTitle() {
+        return ink.pengfei.lvguo.net.Accounts.adding() ? "用红果 App 扫码添加账号" : "用红果 App 扫码登录";
+    }
+
     private void dismissLogin() {
+        ink.pengfei.lvguo.net.Accounts.cancelAdd();
         if (RootActivity.current() == null || RootActivity.current().isFinishing()) {
             startActivity(new android.content.Intent(this, RootActivity.class));
         }
@@ -824,6 +829,17 @@ public class LoginActivity extends Activity {
     }
 
     private void finishToApp() {
+        // 添加账号：登记新号后切过去（原来的号已另存，不受影响）
+        if (ink.pengfei.lvguo.net.Accounts.adding()) {
+            App.io().execute(() -> {
+                if (!ink.pengfei.lvguo.net.Accounts.finishAdd(this)) ui.post(this::enterApp);
+            });
+            return;
+        }
+        enterApp();
+    }
+
+    private void enterApp() {
         if (RootActivity.current() == null || RootActivity.current().isFinishing()) {
             startActivity(new android.content.Intent(this, RootActivity.class));
         }
