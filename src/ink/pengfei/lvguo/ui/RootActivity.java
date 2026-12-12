@@ -801,7 +801,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             if (explicit != null && explicit.isFocusable() && explicit.getVisibility() == View.VISIBLE
                     && (isDescendant(page.root, explicit) || isDescendant(mRail, explicit))
                     && explicit.requestFocus(direction)) return true;
-            View next = android.view.FocusFinder.getInstance().findNextFocus((ViewGroup)page.root, focused, direction);
+            ViewGroup scope = page instanceof SearchPage ? ((SearchPage) page).focusScope(focused, direction) : (ViewGroup) page.root;
+            View next = android.view.FocusFinder.getInstance().findNextFocus(scope, focused, direction);
             if (next != null && isDescendant(page.root, next)) {
                 if (direction == View.FOCUS_UP || direction == View.FOCUS_DOWN) {
                     HorizontalScrollView currentRow = horizontalAncestor(focused);

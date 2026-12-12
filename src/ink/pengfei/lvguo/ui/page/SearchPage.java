@@ -37,6 +37,7 @@ public class SearchPage extends Page {
             "穿越", "闪婚", "萌宝", "大女主", "职场", "家庭", "喜剧", "年代", "马甲", "神医", "亲情", "青梅竹马", "赘婿", "仙侠", "破镜重圆", "打脸虐渣"};
 
     private ScrollView mScroll;
+    private LinearLayout mFixedTop;
     private EditText mInput;
     private TextView mHotRotate;
     private CardGrid mGrid;
@@ -81,6 +82,7 @@ public class SearchPage extends Page {
         fixedTop.setClipChildren(false);
         fixedTop.setClipToPadding(false);
         page.addView(fixedTop, Ui.lp(-1, -2));
+        mFixedTop = fixedTop;
         LinearLayout head = Ui.column(ctx);
         head.setPadding(0, Ui.dp(ctx, 6), 0, 0);
         fixedTop.addView(head, Ui.lp(0, -2, 1f));
@@ -96,6 +98,10 @@ public class SearchPage extends Page {
         col.setClipChildren(false);
         col.setClipToPadding(false);
         mScroll.addView(col, new FrameLayout.LayoutParams(-1, -2));
+        // 焦点从列表回到顶栏时，列表滚回顶部，历史 / 热搜 / 结果标题重新露出来
+        mScroll.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> {
+            if (oldFocus != null && newFocus != null && inside(mScroll, oldFocus) && inside(fixedTop, newFocus)) mScroll.smoothScrollTo(0, 0);
+        });
 
         LinearLayout header=Ui.row(ctx);
         LinearLayout titles=Ui.column(ctx);
@@ -626,6 +632,25 @@ public class SearchPage extends Page {
     @Override
     public void focusFirst() {
         focusSearchInput();
+    }
+
+    /**
+     * 方向键找下一个焦点的范围。顶栏固定、列表单独滚动后，滚上去的行被压在顶栏下面，
+     * 按整页几何位置找会越过这些行直接跳到搜索框（列表停在半截），或从搜索框又跳回被盖住的行。
+     * 所以按「上」时：列表里上方还有可聚焦项就只在列表里找；在顶栏里就只在顶栏里找。
+     */
+    public android.view.ViewGroup focusScope(View focused, int direction) {
+        if (direction == View.FOCUS_UP && focused != null && mScroll != null && mFixedTop != null) {
+            if (inside(mScroll, focused)) {
+                if (android.view.FocusFinder.getInstance().findNextFocus(mScroll, focused, View.FOCUS_UP) != null) return mScroll;
+            } else if (inside(mFixedTop, focused)) return mFixedTop;
+        }
+        return (android.view.ViewGroup) root;
+    }
+
+    private static boolean inside(View parent, View child) {
+        for (View v = child; v != null; v = v.getParent() instanceof View ? (View) v.getParent() : null) if (v == parent) return true;
+        return false;
     }
 
     @Override
