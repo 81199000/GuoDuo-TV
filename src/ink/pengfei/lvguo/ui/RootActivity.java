@@ -118,6 +118,9 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         reportStartupDrawn();
         // 果多：启动不弹「继续观看」——首页第一行就是继续观看
         maybeShowLoginPrompt();
+        String switched=ink.pengfei.lvguo.net.Accounts.takeSwitchedName();
+        if(!switched.isEmpty())toast("已切换到「"+switched+"」");
+        else if(ink.pengfei.lvguo.net.Accounts.askOnStart())mRoot.post(()->{if(!isFinishing())ink.pengfei.lvguo.ui.widget.AccountActions.maybeAskOnStart(this);});
     }
 
     private void maybeShowLoginPrompt(){

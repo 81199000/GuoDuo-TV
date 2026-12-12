@@ -47,7 +47,8 @@ public class MePage extends Page {
     private LinearLayout actionTiles;
 
     private int reservationCount = -1;
-    private HScrollRow historyRow, favoriteRow, reserveRow;
+    private HScrollRow historyRow, favoriteRow, reserveRow, accountRow;
+    private View accountHead;
     private TextView historyCount, favoriteCount;
     private TextView historyEmpty, favoriteEmpty, reserveEmpty;
     private View historyClear, favoriteClear;
@@ -121,6 +122,7 @@ public class MePage extends Page {
                 Session.logout();
                 clearReservations();
                 renderProfile();
+                renderAccounts();
                 renderReservationArea();
             });
         }, this::scrollPageToTop);
@@ -134,6 +136,13 @@ public class MePage extends Page {
             return false;
         });
         col.addView(head, Ui.lp(-1, -2));
+
+        // ---------- 已存账号：一家人各自扫码，点一下切换；菜单键 / 长按 = 移除
+        accountRow = new HScrollRow(ctx, 14);
+        TextView accountHint = sectionHead(col, "切换账号");
+        accountHint.setText("点一下切换，长按或菜单键移除");
+        accountHead = (View) accountHint.getParent();
+        col.addView(accountRow, rowLp());
 
         // ---------- 观看历史
         historyRow = new HScrollRow(ctx, 14);
@@ -268,9 +277,11 @@ public class MePage extends Page {
         }
         renderProfile();
         renderLibrary();
+        renderAccounts();
         if (Session.loggedIn()) {
             App.io().execute(() -> {
-                try { Account.profile(); host.runOnUiThread(this::renderProfile); } catch (Exception ignored) { }
+                try { Account.profile(); } catch (Exception ignored) { }
+                host.runOnUiThread(() -> { renderProfile(); renderAccounts(); });
             });
             ink.pengfei.lvguo.net.LibrarySync.pull();
             if (System.currentTimeMillis() - reservationsLoadedAt > 60_000) loadReservations();
@@ -363,6 +374,123 @@ public class MePage extends Page {
         if (restoreFavoriteFocus && favoriteRow.size() > 0 && !favoriteRow.focusRemembered()) favoriteRow.focusFirst();
         renderStats();
         bindNav(navId);
+    }
+
+    // ------------------------------------------------------------ 已存账号
+
+    private void renderAccounts() {
+        if (accountRow == null) return;
+        List<ink.pengfei.lvguo.net.Accounts.Entry> list = ink.pengfei.lvguo.net.Accounts.list();
+        boolean show = Session.loggedIn() || !list.isEmpty();
+        accountHead.setVisibility(show ? View.VISIBLE : View.GONE);
+        accountRow.setVisibility(show ? View.VISIBLE : View.GONE);
+        boolean restore = accountRow.hasFocusInside();
+        accountRow.clear();
+        if (!show) return;
+        String active = Session.loggedIn() ? ink.pengfei.lvguo.net.Accounts.activeId() : "";
+        for (ink.pengfei.lvguo.net.Accounts.Entry e : list) {
+            boolean current = e.id.equals(active);
+            String status = e.expired ? "已过期，重新扫码" : current ? "正在使用" : "点一下切换";
+            View tile = accountTile(e.avatar, e.displayName(), status, e.expired ? 0xFFFF9F0A : current ? Ui.ACCENT_TEXT : Ui.TEXT_3, -1,
+                    () -> ink.pengfei.lvguo.ui.widget.AccountActions.open(host, e));
+            View.OnLongClickListener remove = v -> { confirmRemove(e, current); return true; };
+            tile.setOnLongClickListener(remove);
+            tile.setOnKeyListener((v, code, ev) -> {
+                if (code == KeyEvent.KEYCODE_MENU && ev.getAction() == KeyEvent.ACTION_DOWN) { confirmRemove(e, current); return true; }
+                return false;
+            });
+            accountRow.add(tile);
+        }
+        int n = list.size();
+        boolean full = n >= ink.pengfei.lvguo.net.Accounts.MAX;
+        accountRow.add(accountTile(null, "添加账号", full ? "最多 " + ink.pengfei.lvguo.net.Accounts.MAX + " 个" : "扫码登录新号", Ui.TEXT_3, IconView.PLUS,
+                () -> ink.pengfei.lvguo.ui.widget.AccountActions.add(host)));
+        if (n >= 2) {
+            boolean ask = ink.pengfei.lvguo.net.Accounts.askOnStart();
+            accountRow.add(accountTile(null, "开机先问谁在看", ask ? "已开启" : "已关闭", ask ? Ui.ACCENT_TEXT : Ui.TEXT_3, IconView.USER, () -> {
+                ink.pengfei.lvguo.net.Accounts.setAskOnStart(!ask);
+                host.toast(ask ? "已关闭开机询问" : "已开启：每次打开先选择谁在看");
+                renderAccounts();
+            }));
+        }
+        bindNav(navId);
+        if (restore && !accountRow.focusRemembered()) accountRow.focusFirst();
+    }
+
+    /** 移除：当前号 = 真正退出登录（服务端作废）；其他号 = 删掉这台电视上保存的登录。 */
+    private void confirmRemove(ink.pengfei.lvguo.net.Accounts.Entry e, boolean current) {
+        String nick = e.displayName();
+        if (current) {
+            TvDialog.confirm(host, "移除「" + nick + "」？", "将退出这个账号，需要时重新扫码添加。", "移除", () -> {
+                scrollPageToTop();
+                App.io().execute(() -> ink.pengfei.lvguo.net.Account.logoutRemote(""));
+                Session.logout();
+                clearReservations();
+                renderProfile();
+                renderAccounts();
+                renderReservationArea();
+                host.toast("已移除「" + nick + "」");
+            });
+            return;
+        }
+        TvDialog.confirm(host, "移除「" + nick + "」？", "这台电视将不再保存这个账号的登录，需要时重新扫码添加。", "移除", () -> {
+            ink.pengfei.lvguo.net.Accounts.removeSaved(e.id);
+            host.toast("已移除「" + nick + "」");
+            renderAccounts();
+        });
+    }
+
+    /** 账号卡片：左边头像（或图标），右边昵称 + 状态；聚焦时高亮底。 */
+    private View accountTile(String avatarUrl, String title, String status, int statusColor, int icon, Runnable click) {
+        LinearLayout t = Ui.row(ctx);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setFocusable(true);
+        if (android.os.Build.VERSION.SDK_INT >= 26) t.setDefaultFocusHighlightEnabled(false);
+        Ui.padding(t, 14, 0, 18, 0);
+        RoundFrame face = new RoundFrame(ctx, 22);
+        IconView ic = null;
+        TextView first = null;
+        if (icon >= 0) {
+            face.setBackground(Ui.round(ctx, Ui.FILL, 22));
+            ic = new IconView(ctx, icon, 22);
+            face.addView(ic, new FrameLayout.LayoutParams(Ui.dp(ctx, 22), Ui.dp(ctx, 22), Gravity.CENTER));
+        } else {
+            first = Ui.text(ctx, title.substring(0, title.offsetByCodePoints(0, 1)), 18, 0xFFFFFFFF, true);
+            first.setGravity(Gravity.CENTER);
+            first.setBackgroundColor(Ui.PRIMARY_DIM);
+            face.addView(first, new FrameLayout.LayoutParams(-1, -1));
+            if (avatarUrl != null && avatarUrl.startsWith("http")) {
+                ImageView img = new ImageView(ctx);
+                img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                face.addView(img, new FrameLayout.LayoutParams(-1, -1));
+                ImageLoader.load(ink.pengfei.lvguo.img.ImageUrls.compatible(avatarUrl), img, Ui.dp(ctx, 88), Ui.dp(ctx, 88));
+            }
+        }
+        t.addView(face, Ui.lp(Ui.dp(ctx, 44), Ui.dp(ctx, 44)));
+        LinearLayout text = Ui.column(ctx);
+        TextView name = Ui.text(ctx, title, 16, Ui.TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(name, Ui.lp(-2, -2));
+        TextView st = Ui.text(ctx, status, 12, statusColor, false);
+        st.setSingleLine(true);
+        LinearLayout.LayoutParams sl = Ui.lp(-2, -2); sl.topMargin = Ui.dp(ctx, 4);
+        text.addView(st, sl);
+        LinearLayout.LayoutParams tl = Ui.lp(Ui.dp(ctx, 132), -2); tl.leftMargin = Ui.dp(ctx, 12);
+        t.addView(text, tl);
+        final IconView fic = ic;
+        Runnable paint = () -> {
+            boolean f = t.isFocused();
+            t.setBackground(f ? Ui.round(ctx, Ui.FOCUS_FILL, 16) : Ui.round(ctx, Ui.FILL, 16));
+            name.setTextColor(f ? Ui.ON_FOCUS : Ui.TEXT);
+            st.setTextColor(f ? Ui.ON_FOCUS : statusColor);
+            if (fic != null) fic.setColor(f ? Ui.ON_FOCUS : Ui.TEXT_2);
+        };
+        paint.run();
+        t.setOnFocusChangeListener((v, f) -> paint.run());
+        t.setOnClickListener(v -> click.run());
+        t.setMinimumHeight(Ui.dp(ctx, 68));
+        return t;
     }
 
     /** 每行最多放 10 部，多出来的进「查看全部」页（网格，可长按删除）。 */
@@ -554,7 +682,7 @@ public class MePage extends Page {
 
     @Override public void bindNav(int id) {
         navId = id;
-        for (HScrollRow r : new HScrollRow[]{historyRow, favoriteRow, reserveRow})
+        for (HScrollRow r : new HScrollRow[]{accountRow, historyRow, favoriteRow, reserveRow})
             if (r != null && r.size() > 0) r.item(0).setNextFocusLeftId(id);
     }
 

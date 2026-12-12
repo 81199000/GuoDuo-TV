@@ -15,9 +15,9 @@ import java.util.Map;
 public final class Session {
     private Session() {}
 
-    private static final String KEY_PROFILE = "acct_profile";
-    private static final String KEY_LOGGED_IN = "acct_logged_in";
-    private static final String KEY_EXPIRED = "acct_expired";
+    static final String KEY_PROFILE = "acct_profile";
+    static final String KEY_LOGGED_IN = "acct_logged_in";
+    static final String KEY_EXPIRED = "acct_expired";
 
     private static volatile boolean loggedIn;
     private static volatile int daysLeft = 90;
@@ -112,8 +112,15 @@ public final class Session {
 
     /** 从 Core 拉取并同步当前登录态与个人资料。 */
     public static void refreshFromCore() {
-        JSONObject data = CoreBridge.callQuiet("me", null);
-        if (data == null) return;
+        JSONObject data;
+        try {
+            data = CoreBridge.call("me", null);
+        } catch (Exception e) {
+            // 服务端判定当前号登录失效：只在已存账号里给它标上过期，其他号照常
+            String m = e.getMessage();
+            if (m != null && (m.contains("SESSION_EXPIRED") || m.contains("登录已失效"))) Accounts.markActiveExpired();
+            return;
+        }
         boolean nowLogged = data.optBoolean("loggedIn", false);
         int dl = data.optInt("daysLeft", 90);
         Profile pf = Profile.from(data.optJSONObject("profile"));
@@ -133,6 +140,7 @@ public final class Session {
                 .putBoolean(KEY_LOGGED_IN, nowLogged)
                 .putString(KEY_PROFILE, profile().toJson().toString())
                 .apply();
+        if (nowLogged) Accounts.noteLoggedIn(pf);
         if (changed) notifyListeners();
     }
 
@@ -162,6 +170,7 @@ public final class Session {
                 .remove(KEY_PROFILE)
                 .apply();
         ink.pengfei.lvguo.store.Store.clearAccountData();
+        Accounts.forgetActive();
         notifyListeners();
     }
 
