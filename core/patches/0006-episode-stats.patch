@@ -1,0 +1,43 @@
+diff --git a/core/src/upstream/content.rs b/core/src/upstream/content.rs
+index 320bb67..a10924b 100644
+--- a/core/src/upstream/content.rs
++++ b/core/src/upstream/content.rs
+@@ -86,6 +86,11 @@ pub struct Episode {
+     pub duration: i32,
+     #[serde(default, skip_serializing_if = "String::is_empty")]
+     pub cover: String,
++    /// 官方统计（App 详情接口 video_list[].comment_count / digged_count）；接口没给 = None
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub comments: Option<i64>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub likes: Option<i64>,
+ }
+ 
+ #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+@@ -139,6 +144,9 @@ pub struct Detail {
+     #[serde(default, skip_serializing_if = "String::is_empty")]
+     pub tag: String,
+     pub plays: i64,
++    /// 追剧数（video_data.followed_cnt）
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub follows: Option<i64>,
+     pub actors: Vec<String>,
+     #[serde(default, skip_serializing_if = "String::is_empty")]
+     pub author: String,
+@@ -1476,6 +1484,8 @@ impl Content {
+                     vid,
+                     duration: jnum(&eo["duration"]) as i32,
+                     cover: ep_cov,
++                    comments: parse_optional_i64(&eo["comment_count"]).filter(|n| *n >= 0),
++                    likes: parse_optional_i64(&eo["digged_count"]).filter(|n| *n >= 0),
+                 });
+             }
+         }
+@@ -1500,6 +1510,7 @@ impl Content {
+             heat,
+             tag: jstr(&vd["video_tag_info"]["text"]),
+             plays: jnum(&vd["series_play_cnt"]) as i64,
++            follows: parse_optional_i64(&vd["followed_cnt"]).filter(|n| *n >= 0),
+             actors,
+             author,
+             author_id,

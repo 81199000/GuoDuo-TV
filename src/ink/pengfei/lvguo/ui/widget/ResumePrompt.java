@@ -125,7 +125,7 @@ public final class ResumePrompt {
             try {
                 ink.pengfei.lvguo.net.Repo.Detail det = ink.pengfei.lvguo.net.Repo.detail(sid);
                 java.util.List<String> parts = new java.util.ArrayList<>();
-                if (det.episodes.size() > 0) parts.add("全 " + det.episodes.size() + " 集");
+                if (det.episodes.size() > 0) parts.add((det.isOngoing() ? "更新至 " : "全 ") + det.episodes.size() + " 集");
                 if (det.hotTag != null && !det.hotTag.isEmpty()) parts.add(det.hotTag);
                 String category = "";
                 java.util.List<ink.pengfei.lvguo.model.Series> all = ink.pengfei.lvguo.net.Catalog.cached();

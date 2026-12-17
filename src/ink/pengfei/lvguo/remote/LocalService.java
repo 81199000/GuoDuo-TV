@@ -119,7 +119,7 @@ public final class LocalService extends Service {
                     json(socket,423,new JSONObject().put("error","休息时段内暂不可用").put("rest",true));return;}
             }
             final String renew=RemoteAuth.hasPassword()?RemoteAuth.renewCookie(cookie):null;   // 授权自动续期
-            if(Arrays.asList("/api/home","/api/browse","/api/category/options","/api/category/page","/api/search","/api/hot","/api/suggest","/api/detail","/api/seasons","/api/comments","/api/reservations","/api/play","/api/favorite").contains(path)){
+            if(Arrays.asList("/api/home","/api/browse","/api/category/options","/api/category/page","/api/search","/api/hot","/api/suggest","/api/detail","/api/seasons","/api/comments","/api/reviews","/api/reservations","/api/play","/api/favorite").contains(path)){
                 contentWorkers.execute(()->serveApi(client,path,query,method,payload,renew));
                 handedOff=true;
             }else{serveApi(client,path,query,method,payload,renew);handedOff=true;}
@@ -221,6 +221,15 @@ public final class LocalService extends Service {
                 JSONObject data=Browse.comments(id,episodeId,offset);JSONArray rows=data.optJSONArray("comment"),items=new JSONArray();
                 if(rows!=null)for(int n=0;n<rows.length();n++){JSONObject row=rows.optJSONObject(n);if(row==null)continue;JSONObject user=row.optJSONObject("user_info");items.put(new JSONObject().put("id",row.optString("comment_id")).put("name",user==null?"观众":user.optString("user_name","观众")).put("avatar",avatarUrl(user)).put("text",Browse.commentText(row)).put("images",Browse.commentImages(row)).put("likes",row.optLong("digg_count")));}
                 result.put("items",items).put("total",data.optLong("comment_cnt")).put("offset",data.optString("next_offset",offset)).put("more",data.optBoolean("has_more"));
+            }else if("/api/reviews".equals(path)){
+                // 整部剧的剧评（手机遥控页「剧评」用）：核心 comments 不带 vid = 剧评
+                String id=id(query.get("id"));int offset=0;try{offset=Integer.parseInt(query.containsKey("offset")?query.get("offset"):"0");}catch(Exception ignored){}
+                JSONObject res=ink.pengfei.lvguo.core.CoreBridge.call("comments",new JSONObject().put("id",id).put("vid","").put("offset",offset).put("count",20));
+                JSONArray rows=res.optJSONArray("items"),items=new JSONArray();
+                if(rows!=null)for(int n=0;n<rows.length();n++){JSONObject r=rows.optJSONObject(n);if(r==null||r.optString("text").trim().isEmpty())continue;
+                    items.put(new JSONObject().put("id",r.optString("id")).put("name",r.optString("user","观众")).put("avatar",ink.pengfei.lvguo.img.ImageUrls.compatible(r.optString("avatar",""))).put("text",r.optString("text")).put("likes",r.optLong("likes")).put("rating",r.optInt("rating")).put("created",r.optLong("created")));}
+                int next=0;try{next=Integer.parseInt(res.optString("cursor","0"));}catch(Exception ignored){}
+                result.put("items",items).put("total",res.optLong("total",items.length())).put("offset",next).put("more",res.optBoolean("has_more"));
             }else if("/api/seasons".equals(path)){
                 String id=id(query.get("id"));Repo.Detail detail=Repo.detail(id);JSONArray seasons=new JSONArray();
                 if(detail.multiSeason)for(Repo.Season season:Repo.seasons(id,detail.relatedAlbumId))

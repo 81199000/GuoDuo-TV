@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index f7de4fa..e231aa4 100644
+index 9768bea..a23f686 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -1516,6 +1516,7 @@ dependencies = [
@@ -11,7 +11,7 @@ index f7de4fa..e231aa4 100644
   "serde_json",
   "sha2 0.10.9",
 diff --git a/core/Cargo.toml b/core/Cargo.toml
-index 152ab68..cdfb2fc 100644
+index 49dc32a..c671f81 100644
 --- a/core/Cargo.toml
 +++ b/core/Cargo.toml
 @@ -23,6 +23,7 @@ md-5 = "0.10"
@@ -23,7 +23,7 @@ index 152ab68..cdfb2fc 100644
  serde = { version = "1", features = ["derive"] }
  serde_json = "1"
 diff --git a/core/src/updater.rs b/core/src/updater.rs
-index 7188820..975e914 100644
+index 0f5c42e..6394c32 100644
 --- a/core/src/updater.rs
 +++ b/core/src/updater.rs
 @@ -50,6 +50,9 @@ pub struct CoreArtifactInfo {
@@ -74,7 +74,7 @@ index 7188820..975e914 100644
  fn default_schema() -> i32 {
      1
  }
-@@ -438,6 +472,11 @@ impl CoreUpdater {
+@@ -465,6 +499,11 @@ impl CoreUpdater {
  
          if auto_download && newer && !already_staged {
              if let Some(art) = artifact {
@@ -84,9 +84,9 @@ index 7188820..975e914 100644
 +                    return Err(e);
 +                }
                  if let Err(e) = self.download_single_core(&manifest.version, &art).await {
-                     let mut st = self.state.lock().unwrap();
+                     let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
                      st.last_error = e.clone();
-@@ -825,6 +864,50 @@ pub fn is_newer_version(candidate: &str, current: &str) -> bool {
+@@ -853,6 +892,50 @@ pub fn is_newer_version(candidate: &str, current: &str) -> bool {
  mod tests {
      use super::*;
  

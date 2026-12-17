@@ -50,6 +50,22 @@ public class PosterCard extends LinearLayout implements HScrollRow.Visible {
 
     private final ImageView mCover;
     private final TextView mTitle;
+    private LinearLayout.LayoutParams mTitleLp;
+
+    /** 「设置 → 外观 → 剧名行数」：1～3 行，默认 3 行，所有海报卡片通用（短剧剧名长，一行装不下） */
+    public static final String KEY_TITLE_LINES = "title_lines";
+    public static final String[] TITLE_LINE_LABELS = {"1 行", "2 行", "3 行"};
+    public static int titleLines() { return Math.max(1, Math.min(3, ink.pengfei.lvguo.App.prefs().getInt(KEY_TITLE_LINES, 3))); }
+
+    /** 剧名按设置换行：行高 19dp，一行时保持原来 24dp 高、竖直居中 */
+    public void useTitleLines() {
+        int n = titleLines();
+        mTitle.setMaxLines(n);
+        mTitle.setSingleLine(n == 1);
+        mTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        mTitle.setGravity(n == 1 ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+        if (mTitleLp != null) { mTitleLp.height = n == 1 ? Ui.dp(getContext(), 24) : -2; mTitle.setLayoutParams(mTitleLp); }
+    }
     private final TextView mBadge;
     private final TextView mMissingCover;
     private final FrameLayout mFrame;
@@ -109,10 +125,12 @@ public class PosterCard extends LinearLayout implements HScrollRow.Visible {
         // ---- 标题
         mTitle = Ui.ellipsis(c, s == null ? "" : s.title, 14f, Ui.TEXT_2, 1);
         LinearLayout.LayoutParams tp = new LayoutParams(mW, Ui.dp(c, 24));
+        mTitleLp = tp;
         mTitle.setGravity(Gravity.CENTER_VERTICAL);
         tp.topMargin = Ui.dp(c, 7);
         mTitle.setPadding(Ui.dp(c, 2), 0, Ui.dp(c, 2), 0);
         addView(mTitle, tp);
+        useTitleLines();   // 短剧剧名普遍长：所有页面默认 3 行
 
         setOnFocusChangeListener((v, has) -> {
             // 果多：焦点海报放大 1.08，白色描边，坐沙发也看得清

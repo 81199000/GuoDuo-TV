@@ -1,5 +1,7 @@
 package ink.pengfei.lvguo.remote;
 
+import ink.pengfei.lvguo.ui.widget.PosterCard;
+
 import ink.pengfei.lvguo.App;
 import ink.pengfei.lvguo.store.Store;
 import ink.pengfei.lvguo.ui.Ui;
@@ -88,12 +90,14 @@ public final class TvSettings {
         String[] themes = THEME.clone();
         if (Ui.savedMode() == Ui.MODE_SCHEDULE) themes[3] = "按时间段 · " + Ui.darkWindowLabel();
         JSONObject theme = choice("theme", "界面主题", themes, Ui.savedMode(), null);
+        JSONObject titleLines = choice("title_lines", "剧名行数", PosterCard.TITLE_LINE_LABELS, PosterCard.titleLines() - 1, "海报下的剧名最多显示几行");
+        JSONObject clockRing = choice("clock_ring", "时间外圈", ink.pengfei.lvguo.ui.widget.GlassClockPill.RING_LABELS, ink.pengfei.lvguo.ui.widget.GlassClockPill.ringStyle(), "播放时右上角时间外面那一圈，按播放进度走");
         // 选了「按时间段」才出现「深色时间段」
         JSONObject look = Ui.savedMode() == Ui.MODE_SCHEDULE
                 ? group("外观", null, theme,
                         time("dark_start", "深色开始", Ui.darkStart(), Ui.clock(Ui.darkStart()), null),
-                        time("dark_end", "深色结束", Ui.darkEnd(), (Ui.darkEnd() <= Ui.darkStart() ? "次日 " : "") + Ui.clock(Ui.darkEnd()), null))
-                : group("外观", null, theme);
+                        time("dark_end", "深色结束", Ui.darkEnd(), (Ui.darkEnd() <= Ui.darkStart() ? "次日 " : "") + Ui.clock(Ui.darkEnd()), null), titleLines, clockRing)
+                : group("外观", null, theme, titleLines, clockRing);
         java.util.List<Store.Item> historyItems = Store.history();
         java.util.List<String[]> historyFacts = new java.util.ArrayList<>();
         historyFacts.add(new String[]{"看过的剧", historyItems.size() + " 部"});
@@ -115,10 +119,9 @@ public final class TvSettings {
                         choice("dm_lines", "显示行数", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), "最多同时显示几行；选「不限」按画面大小自动排"),
                         choice("dm_place", "显示位置", DanmakuView.PLACE_LABELS, DanmakuView.placeIndex(), "选了行数上限后，这几行放在弹幕区的顶部、中部还是底部"),
                         choice("dm_alpha", "弹幕透明", alphaLabels(), DanmakuView.alphaIndex(), null)))
-                .put(group("提醒", "仅在播放时提示。",
+                .put(group("护眼", "提醒只在播放时出现；休息时段内无法使用应用与手机遥控。",
                         toggle("care_remind", "久看提醒", WatchCare.remindOn(), "连续观看每满 1 小时提示一次"),
-                        choice("care_clock", "整点报时", clockLabels(), indexOf(WatchCare.CLOCK_OPTIONS, WatchCare.clockStep()), null)))
-                .put(group("休息", "休息时段内无法使用应用与手机遥控。",
+                        choice("clock_mode", "显示时间", WatchCare.CLOCK_MODE_LABELS, WatchCare.clockMode(), "播放时在画面右上角显示当前时间"),
                         toggle("rest_on", "强制休息", RestMode.enabled(), null),
                         range("rest_range", "休息时段", RestMode.startMinute(), RestMode.endMinute(), RestMode.windowLabel()),
                         choice("rest_warn", "提前预告", warnLabels(), indexOf(RestMode.WARN_OPTIONS, RestMode.warnSeconds()), null)))
@@ -175,7 +178,10 @@ public final class TvSettings {
         boolean on = value instanceof Boolean ? (Boolean) value : "true".equals(String.valueOf(value));
         switch (key) {
             case "care_remind": WatchCare.setRemindOn(on); break;
-            case "care_clock": WatchCare.setClock(WatchCare.CLOCK_OPTIONS[clamp(i, WatchCare.CLOCK_OPTIONS.length)]); break;
+            case "care_clock": WatchCare.setClock(WatchCare.CLOCK_OPTIONS[clamp(i, WatchCare.CLOCK_OPTIONS.length)]); break;   // 旧版手机遥控页
+            case "clock_mode": WatchCare.setClockMode(clamp(i, WatchCare.CLOCK_MODE_LABELS.length)); break;
+            case "clock_ring": e.putInt(ink.pengfei.lvguo.ui.widget.GlassClockPill.KEY_RING, clamp(i, ink.pengfei.lvguo.ui.widget.GlassClockPill.RING_LABELS.length)).apply(); break;
+            case "title_lines": e.putInt(PosterCard.KEY_TITLE_LINES, clamp(i, PosterCard.TITLE_LINE_LABELS.length) + 1).apply(); break;
             case "rest_on": requireRestEditable(); RestMode.setEnabled(on); enforceRestOnTv(); break;
             case "rest_warn": requireRestEditable(); RestMode.setWarn(RestMode.WARN_OPTIONS[clamp(i, RestMode.WARN_OPTIONS.length)]); break;
             case "rest_range": {

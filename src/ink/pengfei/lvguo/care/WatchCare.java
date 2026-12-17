@@ -40,6 +40,22 @@ public final class WatchCare {
     public static String clockLabel(int step) { return step <= 0 ? "关闭" : step == 30 ? "每 30 分钟" : "每 60 分钟"; }
 
     /**
+     * 「显示时间」四选一：原来「播放 → 显示时间」（右上角一直显示）和「提醒 → 整点报时」（每 30 / 60 分钟闪一下）
+     * 都是在右上角显示时间，合成一项。底下仍存原来两个偏好，老用户的选择原样带过来。
+     */
+    public static final String[] CLOCK_MODE_LABELS = {"关闭", "一直显示", "每 30 分钟", "每 60 分钟"};
+    public static final String K_CLOCK_ALWAYS = "player_clock";
+    public static int clockMode() {
+        if (App.prefs().getBoolean(K_CLOCK_ALWAYS, true)) return 1;   // 默认一直显示
+        int step = clockStep();
+        return step <= 0 ? 0 : step == 30 ? 2 : 3;
+    }
+    public static void setClockMode(int mode) {
+        int m = Math.max(0, Math.min(CLOCK_MODE_LABELS.length - 1, mode));
+        App.prefs().edit().putBoolean(K_CLOCK_ALWAYS, m == 1).putInt(K_CLOCK, m == 2 ? 30 : m == 3 ? 60 : 0).apply();
+    }
+
+    /**
      * 播放器每次心跳调用（只在真正播放时）。返回值 &gt; 0 表示刚好跨过一个提醒点，
      * 值为已连续观看的分钟数；否则返回 0。
      */

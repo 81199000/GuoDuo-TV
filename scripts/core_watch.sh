@@ -37,9 +37,11 @@ verify(){
   local dir="$1"; WHY=""; OKN=0
   git -C "$SRC" checkout -q -f "${HEAD}" && git -C "$SRC" clean -fdq core sdk
   local failed=""
-  for p in "$dir"/*.patch; do git -C "$SRC" apply --check "$p" 2>/dev/null || failed="${failed} $(basename "$p" .patch)"; done
+  # 补丁按序叠加（后一个可能改同一文件），逐个先 check 再 apply，不能都对着裸上游 check
+  for p in "$dir"/*.patch; do
+    if git -C "$SRC" apply --check "$p" 2>/dev/null; then git -C "$SRC" apply "$p"; else failed="${failed} $(basename "$p" .patch)"; fi
+  done
   if [[ -n "${failed}" ]]; then WHY="补丁打不上：${failed}，上游改到了我们改过的地方，要人适配"; return 1; fi
-  for p in "$dir"/*.patch; do git -C "$SRC" apply "$p" 2>/dev/null; done
   (cd "$SRC" && cargo test -q -p lvguo-core --lib) || { WHY="打完补丁后单元测试没过"; return 1; }
   local live; live=$(cd "$SRC" && cargo test -q -p lvguo-core --lib live_playback_routes_smoke -- --ignored --nocapture 2>&1)
   echo "$live"

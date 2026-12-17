@@ -118,6 +118,9 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         reportStartupDrawn();
         // 果多：启动不弹「继续观看」——首页第一行就是继续观看
         maybeShowLoginPrompt();
+        String switched=ink.pengfei.lvguo.net.Accounts.takeSwitchedName();
+        if(!switched.isEmpty())toast("已切换到「"+switched+"」");
+        else if(ink.pengfei.lvguo.net.Accounts.askOnStart())mRoot.post(()->{if(!isFinishing())ink.pengfei.lvguo.ui.widget.AccountActions.maybeAskOnStart(this);});
     }
 
     private void maybeShowLoginPrompt(){
@@ -795,10 +798,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
                     : direction == View.FOCUS_UP ? focused.getNextFocusUpId()
                     : focused.getNextFocusDownId();
             View explicit = explicitId == View.NO_ID ? null : mRoot.findViewById(explicitId);
+            // 上键指向自己 = 页面最顶上：交给顶部导航，不要原地卡住
+            if (explicit == focused && direction == View.FOCUS_UP) { focusTopNav(); return true; }
             if (explicit != null && explicit.isFocusable() && explicit.getVisibility() == View.VISIBLE
                     && (isDescendant(page.root, explicit) || isDescendant(mRail, explicit))
                     && explicit.requestFocus(direction)) return true;
-            View next = android.view.FocusFinder.getInstance().findNextFocus((ViewGroup)page.root, focused, direction);
+            ViewGroup scope = page instanceof SearchPage ? ((SearchPage) page).focusScope(focused, direction) : (ViewGroup) page.root;
+            View next = android.view.FocusFinder.getInstance().findNextFocus(scope, focused, direction);
             if (next != null && isDescendant(page.root, next)) {
                 if (direction == View.FOCUS_UP || direction == View.FOCUS_DOWN) {
                     HorizontalScrollView currentRow = horizontalAncestor(focused);
@@ -953,10 +959,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         mTopNavItems.add(t); mTopNavTab.put(t, tab);
     }
 
+    /** 顶部导航里对应当前页的那一项：搜索页对应「搜索」，不再算作「首页」。 */
+    private int topNavCurrent() { return mCur == TAB_SEARCH ? ACT_SEARCH : navIndex(mCur); }
+
     /** 当前页：亮白粗体 + 淡玻璃底；聚焦：白底黑字（tvOS 语言）。 */
     private void paintTopNav() {
         if (mTopNav == null) return;
-        int cur = navIndex(mCur);
+        int cur = topNavCurrent();
         for (TextView t : mTopNavItems) {
             Integer tab = mTopNavTab.get(t);
             boolean on = tab != null && tab == cur || tab != null && tab == ACT_SETTINGS && mCur == TAB_MINE;
@@ -980,7 +989,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     /** 焦点放到顶部导航的当前页那一项。 */
     public void focusTopNav() {
         if (mTopNav == null || mTopNav.getVisibility() != View.VISIBLE) return;
-        int cur = navIndex(mCur);
+        int cur = topNavCurrent();
         for (TextView t : mTopNavItems) {
             Integer tab = mTopNavTab.get(t);
             if (tab != null && (tab == cur || tab == ACT_SETTINGS && mCur == TAB_MINE)) { t.requestFocus(); return; }

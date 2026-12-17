@@ -56,6 +56,8 @@ public class DetailPage extends Page {
     private TextView mTitle, mMeta, mIntro, mActors;
     private TextView mFavBtn, mLikeBtn, mPlayBtn, mCommentBtn, mReserveBtn, mIntroBtn;
     private boolean mReserved, mReserveBusy;
+    private String mReservedDate = "", mBaseMeta = "";
+    private int mReserveQuerySeq;
     private TextView mSeasonLabel;
     private HorizontalScrollView mSeasonScroll;
     private LinearLayout mSeasonTabs;
@@ -335,6 +337,9 @@ public class DetailPage extends Page {
         mDegraded = false;
         mLoading = false;
         mReserved = false;
+        mReservedDate = "";
+        mBaseMeta = "";
+        mReserveQuerySeq++;
         mSeasonRequestAlbum = null;
         mSeasonRequestPending = false;
         mSeasonRequestResolved = false;
@@ -501,7 +506,7 @@ public class DetailPage extends Page {
 
         StringBuilder meta = new StringBuilder();
         int cnt = mDetail.episodes.size();
-        if (!seasonsLoading && cnt > 0) meta.append("全 ").append(cnt).append(" 集");
+        if (!seasonsLoading && cnt > 0) meta.append(mDetail.isOngoing() ? "更新至 " : "全 ").append(cnt).append(" 集");
         if (!seasonsLoading && mDetail.seasonIndex > 0) {
             if (meta.length() > 0) meta.append("   ·   ");
             meta.append("第 ").append(mDetail.seasonIndex).append(" 季");
@@ -524,7 +529,8 @@ public class DetailPage extends Page {
             if (meta.length() > 0) meta.append("   ·   ");
             meta.append("付费");
         }
-        mMeta.setText(meta);
+        mBaseMeta = meta.toString();
+        applyMetaText();
 
         // 历史页数据有延迟时，收藏页按 App 的 read_progress/get 回读进度作为续播补充。
         Store.Item progress = historyItem();
@@ -558,7 +564,7 @@ public class DetailPage extends Page {
         StringBuilder meta = new StringBuilder();
         int cnt = mDetail != null ? mDetail.episodes.size() : 0;
         if (cnt <= 0 && mSeries != null) cnt = mSeries.episodeCount;
-        if (cnt > 0) meta.append("全 ").append(cnt).append(" 集");
+        if (cnt > 0) meta.append(mDetail != null && mDetail.isOngoing() ? "更新至 " : "全 ").append(cnt).append(" 集");
         if (mSeries != null && mSeries.durationSec > 0) {
             int min = Math.round(mSeries.durationSec / 60f);
             if (min > 0) {
@@ -567,7 +573,8 @@ public class DetailPage extends Page {
             }
         }
         meta.append("   ·   短剧");
-        mMeta.setText(meta);
+        mBaseMeta = meta.toString();
+        applyMetaText();
 
         // 播放按钮文案：有历史且带 vid（第 2 集起）→ 继续播放第 N 集；否则从第 1 集
         Store.Item his = historyItem();
@@ -594,16 +601,41 @@ public class DetailPage extends Page {
             if (!mReserveBtn.hasFocus() && !mPlayBtn.hasFocus()) mReserveBtn.post(mReserveBtn::requestFocus);
             // 后台回读是否已预约（只有未上线时才查，不拖慢正常详情）
             final String sid = mSeriesId;
+            final int querySeq = ++mReserveQuerySeq;
             ink.pengfei.lvguo.App.pool().execute(() -> {
                 boolean reserved = false;
+                String date = "";
                 try {
                     for (ink.pengfei.lvguo.net.Account.Entry e : ink.pengfei.lvguo.net.Account.reservations(false).items)
-                        if (sid != null && sid.equals(e.seriesId)) { reserved = true; break; }
+                        if (sid != null && sid.equals(e.seriesId)) {
+                            reserved = true;
+                            date = ink.pengfei.lvguo.net.Account.publishDateLabel(e);
+                            break;
+                        }
                 } catch (Exception ignored) {}
                 final boolean r = reserved;
-                host.runOnUiThread(() -> { if (sid != null && sid.equals(mSeriesId)) { mReserved = r; applyReserveLabel(); } });
+                final String d = date;
+                host.runOnUiThread(() -> {
+                    if (sid != null && sid.equals(mSeriesId) && querySeq == mReserveQuerySeq) {
+                        mReserved = r;
+                        mReservedDate = r ? d : "";
+                        applyReserveLabel();
+                        applyMetaText();
+                    }
+                });
             });
         }
+    }
+    /** 详情元信息行；未上线且已预约时在末尾补上线日期 */
+    private void applyMetaText() {
+        if (mMeta == null) return;
+        StringBuilder out = new StringBuilder(mBaseMeta == null ? "" : mBaseMeta);
+        boolean playable = mDetail != null && !mDetail.episodes.isEmpty();
+        if (!playable && mReservedDate != null && !mReservedDate.isEmpty()) {
+            if (out.length() > 0) out.append("   ·   ");
+            out.append(mReservedDate);
+        }
+        mMeta.setText(out);
     }
     private void applyReserveLabel() {
         if (mReserveBtn != null) mReserveBtn.setText(mReserved ? "已预约" : "预约");
@@ -623,13 +655,22 @@ public class DetailPage extends Page {
         final String sid = mSeriesId;
         ink.pengfei.lvguo.App.pool().execute(() -> {
             String err = null;
-            try { ink.pengfei.lvguo.net.Account.setReservation(sid, add); } catch (Exception e) { err = e.getMessage(); }
+            String date = "";
+            try {
+                ink.pengfei.lvguo.net.Account.setReservation(sid, add);
+                if (add) date = ink.pengfei.lvguo.net.Account.upcomingDateLabel(sid);
+            } catch (Exception e) { err = e.getMessage(); }
+            final String d = date;
             final String error = err;
             host.runOnUiThread(() -> {
                 mReserveBusy = false;
                 if (!sid.equals(mSeriesId)) return;
                 if (error != null) { host.toast(error); return; }
-                mReserved = add; applyReserveLabel();
+                mReserveQuerySeq++;
+                mReserved = add;
+                mReservedDate = add ? d : "";
+                applyReserveLabel();
+                applyMetaText();
                 host.toast(add ? "已预约" : "已取消预约");
             });
         });
@@ -768,19 +809,25 @@ public class DetailPage extends Page {
     }
     private void renderSeasonTabs(java.util.List<Repo.Season> seasons){
         mSeasonTabs.removeAllViews();
-        java.util.List<Repo.Season> playable=new java.util.ArrayList<>();if(seasons!=null)for(Repo.Season item:seasons)if(item.episodes>0||(mSeriesId.equals(item.id)&&mDetail!=null&&!mDetail.episodes.isEmpty()))playable.add(item);seasons=playable;
-        if(seasons.size()<=1){mSeasonScroll.setVisibility(View.GONE);setEpisodeHeaderSpacing(false);return;}
+        if(seasons==null||seasons.size()<=1){mSeasonScroll.setVisibility(View.GONE);setEpisodeHeaderSpacing(false);return;}
         mSeasonScroll.setVisibility(View.VISIBLE);setEpisodeHeaderSpacing(true);
+        boolean exact=false;for(Repo.Season row:seasons)if(mSeriesId.equals(row.id))exact=true;
         for(Repo.Season season:seasons){
-            boolean exact=false;for(Repo.Season row:seasons)if(mSeriesId.equals(row.id))exact=true;
-            boolean current=mSeriesId.equals(season.id)||(!exact&&mDetail!=null&&mDetail.seasonIndex==season.number),available=current||season.episodes>0;
-            String label="第 "+season.number+" 季";
+            boolean current=mSeriesId.equals(season.id)||(!exact&&mDetail!=null&&mDetail.seasonIndex==season.number);
+            // 还没上线的季不再藏掉：标「待上线」，点开弹窗可预约
+            boolean upcoming=!current&&season.episodes<=0;
+            String base="第 "+season.number+" 季";
+            String label=upcoming?base+" · 待上线":base;
             TextView tab=Ui.action(ctx,label,0,false);
             tab.setCompoundDrawables(null,null,null,null);tab.setCompoundDrawablePadding(0);
             paintRangeTab(tab,false,current);tab.setContentDescription(label+"，"+season.title);
             tab.setOnFocusChangeListener((v,has)->paintRangeTab(tab,has,current));
-            tab.setEnabled(available);tab.setFocusable(available);if(!available)tab.setAlpha(.5f);
-            tab.setOnClickListener(v->{if(current)return;Series s=new Series();s.seriesId=season.id;s.title=season.title;s.cover=season.cover;host.openDetail(s);});
+            if(upcoming)tab.setAlpha(.72f);
+            tab.setOnClickListener(v->{
+                if(current)return;
+                if(upcoming){ink.pengfei.lvguo.ui.widget.UpcomingSeasonDialog.show(host,season);return;}
+                Series s=new Series();s.seriesId=season.id;s.title=season.title;s.cover=season.cover;host.openDetail(s);
+            });
             LinearLayout.LayoutParams lp=Ui.lp(-2,Ui.dp(ctx,compactHeader?36:44));lp.rightMargin=Ui.dp(ctx,10);mSeasonTabs.addView(tab,lp);
             if(current)tab.post(()->mSeasonScroll.smoothScrollTo(Math.max(0,tab.getLeft()-Ui.dp(ctx,24)),0));
         }

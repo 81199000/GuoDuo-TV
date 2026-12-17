@@ -1,5 +1,7 @@
 package ink.pengfei.lvguo.ui.page;
 
+import ink.pengfei.lvguo.ui.widget.PosterCard;
+
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -183,9 +185,6 @@ public class SettingsPage extends Page {
         play.items.add(new Item("ambient", "环境光", () -> ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS[ink.pengfei.lvguo.ui.widget.AmbientLight.level()], row ->
                 TvDialog.choose(host, "环境光", "竖屏剧把画面边缘实时延展到两侧，整屏像一块横屏", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), row, i -> {
                     App.prefs().edit().putInt(ink.pengfei.lvguo.ui.widget.AmbientLight.KEY, i).apply(); host.applyAmbient(); refreshRows(); })));
-        play.items.add(new Item("player_clock", "显示时间", () -> App.prefs().getBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_CLOCK, false) ? "开启" : "关闭", row ->
-                choiceOnOff(row, "显示时间", "播放时在画面右上角显示当前时间", App.prefs().getBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_CLOCK, false),
-                        on -> App.prefs().edit().putBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_CLOCK, on).apply())));
         play.items.add(new Item("player_progress", "进度条常驻", () -> App.prefs().getBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_PINNED_PROGRESS, false) ? "开启" : "关闭", row ->
                 choiceOnOff(row, "进度条常驻", "播放时在画面最底边显示一条细进度线", App.prefs().getBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_PINNED_PROGRESS, false),
                         on -> App.prefs().edit().putBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_PINNED_PROGRESS, on).apply())));
@@ -223,6 +222,12 @@ public class SettingsPage extends Page {
                     Ui.saveMode(i);
                     host.applyThemeInPlace("theme");
                 })));
+        look.items.add(new Item("title_lines", "剧名行数", () -> PosterCard.TITLE_LINE_LABELS[PosterCard.titleLines() - 1], row ->
+                TvDialog.choose(host, "剧名行数", "海报下的剧名最多显示几行", PosterCard.TITLE_LINE_LABELS, PosterCard.titleLines() - 1, row, i -> {
+                    App.prefs().edit().putInt(PosterCard.KEY_TITLE_LINES, i + 1).apply(); refreshRows(); })));
+        look.items.add(new Item("clock_ring", "时间外圈", () -> ink.pengfei.lvguo.ui.widget.GlassClockPill.RING_LABELS[ink.pengfei.lvguo.ui.widget.GlassClockPill.ringStyle()], row ->
+                TvDialog.choose(host, "时间外圈", "播放时右上角时间外面那一圈，按播放进度走", ink.pengfei.lvguo.ui.widget.GlassClockPill.RING_LABELS, ink.pengfei.lvguo.ui.widget.GlassClockPill.ringStyle(), row, i -> {
+                    App.prefs().edit().putInt(ink.pengfei.lvguo.ui.widget.GlassClockPill.KEY_RING, i).apply(); refreshRows(); })));
         sections.add(look);
 
         // 数据：缓存、观看记录各一行，清理操作都在二级菜单里
@@ -304,22 +309,15 @@ public class SettingsPage extends Page {
     private void afterRestChange() { refreshRows(); RestMode.enforce(host); }
 
     private void buildCareSections() {
-        Section care = new Section("care", "提醒", IconView.HISTORY,
-                "仅在播放时提示。");
-        care.items.add(new Item("care_remind", "久看提醒", () -> WatchCare.remindOn() ? "开启" : "关闭", row ->
+        // 护眼：原「提醒」「休息」两组合成一组；「显示时间」和「整点报时」合成一项四选一
+        Section rest = new Section("care", "护眼", IconView.MOON,
+                "提醒只在播放时出现；休息时段内无法使用应用与手机遥控。");
+        rest.items.add(new Item("care_remind", "久看提醒", () -> WatchCare.remindOn() ? "开启" : "关闭", row ->
                 choiceOnOff(row, "久看提醒", "连续观看每满 1 小时提示一次",
                         WatchCare.remindOn(), on -> WatchCare.setRemindOn(on))));
-        care.items.add(new Item("care_clock", "整点报时", () -> WatchCare.clockLabel(WatchCare.clockStep()), row -> {
-            String[] labels = new String[WatchCare.CLOCK_OPTIONS.length];
-            for (int i = 0; i < labels.length; i++) labels[i] = WatchCare.clockLabel(WatchCare.CLOCK_OPTIONS[i]);
-            TvDialog.choose(host, "整点报时", "在画面右上角显示当前时间",
-                    labels, indexOf(WatchCare.CLOCK_OPTIONS, WatchCare.clockStep(), 0), row, i -> {
-                        WatchCare.setClock(WatchCare.CLOCK_OPTIONS[i]); refreshRows(); });
-        }));
-        sections.add(care);
-
-        Section rest = new Section("rest", "休息", IconView.MOON,
-                "休息时段内无法使用应用与手机遥控。");
+        rest.items.add(new Item("clock_mode", "显示时间", () -> WatchCare.CLOCK_MODE_LABELS[WatchCare.clockMode()], row ->
+                TvDialog.choose(host, "显示时间", "播放时在画面右上角显示当前时间", WatchCare.CLOCK_MODE_LABELS, WatchCare.clockMode(), row, i -> {
+                    WatchCare.setClockMode(i); refreshRows(); })));
         rest.items.add(new Item("rest_on", "强制休息", () -> RestMode.enabled() ? "开启" : "关闭", row -> {
             if (restLocked()) return;
             TvDialog.choose(host, "强制休息", null, new String[]{"开启", "关闭"}, RestMode.enabled() ? 0 : 1, row, i -> {

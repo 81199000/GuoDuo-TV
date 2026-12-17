@@ -190,7 +190,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         root.setFocusableInTouchMode(true);
         surface=new SurfaceView(this);
         surface.getHolder().addCallback(this);
-        surface.setOnClickListener(v->{ if(feedMode){showFeedInfo();return;} if(chromeVisible) hideChrome(); else revealControls(); });
+        surface.setOnClickListener(v->{ if(isQuickBarOpen()){closeQuickBar(true);return;} if(feedMode){showFeedInfo();return;} if(chromeVisible) hideChrome(); else revealControls(); });
         // 竖屏剧左右黑边的环境光（取视频画面颜色铺满背后），在视频下面
         ambient=new ink.pengfei.lvguo.ui.widget.AmbientLight(this);ambient.attach(surface);
         root.addView(ambient,new FrameLayout.LayoutParams(-1,-1));
@@ -272,9 +272,11 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(feedMode){
             for(TextView button:new TextView[]{episodeButton,speedButton,qualityButton,danmakuButton,favoriteButton})Ui.padding(button,10,0,12,0);
             deck.setPadding(dp(32),dp(40),dp(32),dp(12));
-        }else commentButton=addControl(tools,"更多",IconView.MORE,false,this::openPlaybackSettings);
+        }
+        // 「更多」去掉了：评论 / 剧评在手机上看（手机遥控页能看电视正在播的剧和它的评论），连播在设置里，切换季在选集里
         root.addView(deck,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         deck.setVisibility(View.INVISIBLE);
+        buildQuickBar();
         buildGlassChrome();
         updateSettingsLabels();
 
@@ -418,15 +420,15 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private LinearLayout seekBar;
     private TextView seekTime;
     /** 设置「播放时显示时间」：画面右上角常驻当前时间。 */
-    private TextView clockView;
+    private ink.pengfei.lvguo.ui.widget.GlassClockPill clockView;
     /** 设置「进度条常驻」：画面最底边一条细进度线（胶囊进度条出现时让位）。 */
     private FrameLayout miniBar;private View miniFill;
     public static final String PREF_CLOCK="player_clock",PREF_PINNED_PROGRESS="player_progress_pinned";
-    static boolean clockEnabled(){return App.prefs().getBoolean(PREF_CLOCK,false);}
+    static boolean clockEnabled(){return App.prefs().getBoolean(PREF_CLOCK,true);}   // 默认一直显示右上角时间
     static boolean progressPinned(){return App.prefs().getBoolean(PREF_PINNED_PROGRESS,false);}
     private final Runnable clockTick=new Runnable(){public void run(){
         if(clockView==null)return;
-        clockView.setText(new java.text.SimpleDateFormat("HH:mm",Locale.CHINA).format(new java.util.Date()));
+        clockView.text().setText(new java.text.SimpleDateFormat("HH:mm",Locale.CHINA).format(new java.util.Date()));
         ui.removeCallbacks(this);
         // 对齐到下一分钟
         ui.postDelayed(this,60_000L-System.currentTimeMillis()%60_000L+50);
@@ -462,8 +464,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         miniBar.setVisibility(View.GONE);
         root.addView(miniBar,new FrameLayout.LayoutParams(-1,dp(3),Gravity.BOTTOM));
 
-        clockView=text("",20,0xF2FFFFFF,true);clockView.setFontFeatureSettings("tnum");
-        clockView.setShadowLayer(dp(6),0,dp(1),0x99000000);
+        // 时间胶囊：液态玻璃底 + 外圈彩虹按播放进度走一圈（照抖多灵动岛外圈）
+        clockView=new ink.pengfei.lvguo.ui.widget.GlassClockPill(this);
         FrameLayout.LayoutParams ckLp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
         ckLp.topMargin=dp(20);ckLp.rightMargin=dp(32);
         clockView.setVisibility(View.GONE);
@@ -477,13 +479,14 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         pauseBadge.setVisibility(View.GONE);
         root.addView(pauseBadge,new FrameLayout.LayoutParams(dp(80),dp(80),Gravity.CENTER));
 
-        // 右侧液态玻璃菜单：选集 / 倍速 / 画质 / 弹幕 / 收藏 / 返回
+        // 右侧液态玻璃菜单：选集 / 倍速 / 画质 / 弹幕 / 收藏 / 更多 / 返回
         glassMenu=new ink.pengfei.lvguo.ui.widget.GlassMenu(this);
         glassMenu.add(IconView.EPISODES,"选集",this::menuEpisodes);
         menuSpeed=glassMenu.add(IconView.PLAY_CIRCLE,"倍速",this::openSpeed);
         menuQuality=glassMenu.add(IconView.QUALITY,"画质",this::openQuality);
         menuDanmaku=glassMenu.add(IconView.DANMAKU,"弹幕",this::menuDanmaku);
         menuFavorite=glassMenu.add(IconView.HEART,"收藏",this::toggleFavorite);
+        // 评论 / 剧评 / 查看详情 / 连播 / 手机遥控 / 切换季 收在「更多」
         glassMenu.add(IconView.BACK,"返回",this::goHome);
         glassMenu.setHold(this::overlayOpen);
         glassMenu.setOnHidden(()->{if(chromeVisible)hideChrome();});
@@ -514,7 +517,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             boolean show=clockEnabled() && foreground && !feedMasked && !failed;
             clockView.setVisibility(show?View.VISIBLE:View.GONE);
             ui.removeCallbacks(clockTick);
-            if(show){clockView.bringToFront();clockTick.run();}
+            if(show){clockView.setRingStyle(ink.pengfei.lvguo.ui.widget.GlassClockPill.ringStyle());clockView.bringToFront();clockTick.run();}
         }
         refreshMiniBar();
     }
@@ -912,7 +915,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         loadingRequested=false;ui.removeCallbacks(delayedLoading);loading.setVisibility(View.GONE);
         ink.pengfei.lvguo.remote.PlaybackControl.starting(seriesId,seriesTitle,episode.index,playbackIntent().getStringExtra(EXTRA_COVER));
         title.setText(seriesTitle==null?"正在播放":seriesTitle);
-        subtitle.setText("第 "+episode.index+" 集 / 共 "+episodes.size()+" 集");
+        subtitle.setText(episodeProgressLabel(episode.index,episodes.size()));
         episodeButton.setText("选集");
         readyHint.setText(""); timeline.setProgress(0); timeline.setSecondaryProgress(0); setTimes(0,0);
         refreshFeedInfo();
@@ -1239,7 +1242,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             if(!foreground || !surfaceReady) resumeAfterPause=!restorePaused;
             android.util.Log.i("TVPlayback","Prepared seq="+sequence+" ms="+(android.os.SystemClock.elapsedRealtime()-playbackStartedAt)+" paused="+paused+" foreground="+foreground);
             setLoading(!paused,"正在加载画面…");
-            subtitle.setText("第 "+episodes.get(index).index+" 集 / 共 "+episodes.size()+" 集");
+            subtitle.setText(episodeProgressLabel(episodes.get(index).index,episodes.size()));
             applyPlaybackSpeed(false);if(activeGear!=null)qualityButton.setText(activeGear.shortSide()+"P");
             // 新建的播放器从第一个采样起播，零位 seek 没必要；换集/续播统一在这里对齐到 startupPosition（下一集=0）。
             if(startupPosition>0 && Math.abs(mp.getCurrentPosition()-startupPosition)>1500)seekNative(mp,startupPosition);
@@ -1304,7 +1307,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         startupRewound=true;ended=false;allFinished=false;buffering=false;bufferedPercent=0;upNextCancelled=false;hideUpNext();
         loadingRequested=false;ui.removeCallbacks(delayedLoading);loading.setVisibility(View.GONE);
         seekPreview=-1;ui.removeCallbacks(commitSeek);timeline.setProgress(0);timeline.setSecondaryProgress(0);setTimes(0,0);
-        subtitle.setText("第 "+next.index+" 集 / 共 "+episodes.size()+" 集");
+        subtitle.setText(episodeProgressLabel(next.index,episodes.size()));
         qualityButton.setText(nextGear.shortSide()+"P");readyHint.setText("");
         ink.pengfei.lvguo.remote.PlaybackControl.starting(seriesId,seriesTitle,next.index,playbackIntent().getStringExtra(EXTRA_COVER));
         ink.pengfei.lvguo.remote.PlaybackControl.settings(playbackSpeed,nextGear.shortSide()+"P");
@@ -1450,6 +1453,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 if(duration>0)lastKnownDuration=duration;
                 if(duration>0 && seekPreview<0) timeline.setProgress((int)(position*1000L/duration));
                 if(miniFill!=null && duration>0)miniFill.setScaleX(Math.max(0f,Math.min(1f,position/(float)duration)));
+                if(clockView!=null && duration>0)clockView.setProgress(position/(float)duration);
                 refreshMiniBar();
                 if(seekPreview<0)setTimes(position,duration);
                 refreshFeedInfo();
@@ -1570,7 +1574,9 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void onEpisodeComplete(){
         savePlaybackPosition();
         ink.pengfei.lvguo.net.LibrarySync.flushProgress();
-        if(!feedMode && !degraded && episodes!=null && index+1>=episodes.size()){
+        // 连载剧追到最新一集不算看完，不触发「看完了」流程
+        boolean ongoing=seriesDetail!=null && seriesDetail.isOngoing();
+        if(!feedMode && !degraded && !ongoing && episodes!=null && index+1>=episodes.size()){
             final int request=sequence;
             ink.pengfei.lvguo.ui.widget.FavoriteActions.onCompleted(this,seriesId,episodes.size(),()->{
                 if(!destroyed && request==sequence){paintFavorite();continueAfterEpisodeComplete();}
@@ -1613,7 +1619,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                     // Reuse this Activity so lifecycle transitions cannot leave the next season paused.
                     feedSwitching=true;changePlaybackIntent(intent);
                 });
-            }catch(Exception error){ui.post(()->{if(destroyed || request!=sequence)return;finishPlayback(false);readyHint.setText("本季已播完 · 下一季加载失败");});}});
+            }catch(Exception error){ui.post(()->{if(destroyed || request!=sequence)return;finishPlayback(false);readyHint.setText((seriesDetail!=null && seriesDetail.isOngoing()?"已追到最新一集":"本季已播完")+" · 下一季加载失败");});}});
             return;
         }
         finishPlayback(seasonEnd);
@@ -1622,9 +1628,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void promptUpcomingSeason(final Repo.Season season,boolean reserved){
         finishPlayback(true);
         final String label="第 "+season.number+" 季";
-        if(reserved){readyHint.setText("本季已播完 · "+label+"已预约");return;}
-        if(!ink.pengfei.lvguo.net.Session.loggedIn()){readyHint.setText("本季已播完 · "+label+"尚未上线");return;}
-        readyHint.setText("本季已播完 · "+label+"尚未上线");
+        final String prefix=seriesDetail!=null && seriesDetail.isOngoing()?"已追到最新一集":"本季已播完";
+        if(reserved){readyHint.setText(prefix+" · "+label+"已预约");return;}
+        if(!ink.pengfei.lvguo.net.Session.loggedIn()){readyHint.setText(prefix+" · "+label+"尚未上线");return;}
+        readyHint.setText(prefix+" · "+label+"尚未上线");
         ink.pengfei.lvguo.ui.widget.TvDialog.confirm(this,label+"尚未上线","上线后可在「我的 · 预约」查看。","预约",()->
             App.io().execute(()->{
                 String err=null;
@@ -1632,7 +1639,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 final String error=err;
                 ui.post(()->{if(destroyed)return;
                     if(error!=null){notice("预约失败："+error,4000);return;}
-                    readyHint.setText("本季已播完 · "+label+"已预约");notice("已预约"+label,3000);});
+                    readyHint.setText(prefix+" · "+label+"已预约");notice("已预约"+label,3000);});
             }));
     }
     /** 已公布但未上线（0 集）的下一季：季号比当前大、最近的那一个。 */
@@ -1649,7 +1656,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void finishPlayback(boolean complete){
         ended=true;allFinished=complete;paused=true;buffering=false;
         ink.pengfei.lvguo.remote.PlaybackControl.ended(true);
-        setLoading(false,null);refreshPauseState();readyHint.setText(allFinished?"已全部播放完毕":"本集结束 · 可选择下一集");
+        setLoading(false,null);refreshPauseState();readyHint.setText(allFinished?(seriesDetail!=null && seriesDetail.isOngoing()?"已追到最新一集 · 等待更新":"已全部播放完毕"):"本集结束 · 可选择下一集");
         revealControls();ui.removeCallbacks(hideTask);
     }
     private Gear pickPlaybackGear(List<Gear> gears){
@@ -1661,12 +1668,29 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         forcedAboveCeiling=chosen==null;
         return chosen!=null?chosen:highestAvailable;
     }
-    private boolean overlayOpen(){return isEpisodeOpen() || commentsOpen || (settingsDialog!=null && settingsDialog.isShowing());}
+    /** 顶部集数：连载中写「更新至 N 集」，其余「共 N 集」 */
+    private String episodeProgressLabel(int number,int total){
+        boolean ongoing=seriesDetail!=null && seriesDetail.isOngoing();
+        return "第 "+number+" 集 / "+(ongoing?"更新至 ":"共 ")+total+" 集";
+    }
+    private boolean isQuickBarOpen(){return quickBar!=null && quickBar.getVisibility()==View.VISIBLE;}
+    private boolean overlayOpen(){return isEpisodeOpen() || commentsOpen || isQuickBarOpen() || (settingsDialog!=null && settingsDialog.isShowing());}
+    private static String formatSpeed(float rate){
+        if(rate==(int)rate)return String.format(Locale.US,"%.1f×",rate);
+        return String.format(Locale.US,"%.2f",rate).replaceAll("0$","")+"×";
+    }
+    private static String qualityChipLabel(int shortSide){
+        if(shortSide>=1080)return shortSide+"P 超清";
+        if(shortSide>=720)return shortSide+"P 高清";
+        if(shortSide>=540)return shortSide+"P 标清";
+        if(shortSide>=480)return shortSide+"P 流畅";
+        return shortSide+"P 省流";
+    }
 
     private void updateSettingsLabels(){
         String quality=prepared && activeGear!=null?activeGear.shortSide()+"P":prefer==null?"720P":prefer.toUpperCase(Locale.US);
         ink.pengfei.lvguo.remote.PlaybackControl.settings(playbackSpeed,quality);
-        if(speedButton!=null)speedButton.setText(String.format(Locale.US,"%.2f",playbackSpeed).replaceAll("0$","")+"×"+(speedLocked?" · 锁定":""));
+        if(speedButton!=null)speedButton.setText(formatSpeed(playbackSpeed)+(speedLocked?" · 锁定":""));
         if(qualityButton!=null)qualityButton.setText(quality);
         refreshMenu();
     }
@@ -1721,32 +1745,127 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             w.setLayout(Math.min(dp(340),root.getWidth()-dp(48)),Math.min(root.getHeight()-dp(48),dp(76+labels.size()*54)));}
         if(!buttons.isEmpty())buttons.get(Math.max(0,Math.min(focus,buttons.size()-1))).requestFocus();
     }
-    private void openSpeed(){
-        final float[] rates={.75f,1f,1.25f,1.5f,1.75f,2f};List<String> labels=new ArrayList<>();int selected=1;
-        for(int n=0;n<rates.length;n++){labels.add(rates[n]+"×"+(rates[n]==1?"  正常速度":""));if(rates[n]==playbackSpeed)selected=n;}
-        labels.add("换集保持倍速\t"+(speedLocked?"开启":"关闭"));
-        options("倍速",labels,selected,n->{
-            if(n==rates.length){speedLocked=!speedLocked;App.prefs().edit().putBoolean("speed_lock",speedLocked).putFloat("play_speed",playbackSpeed).apply();updateSettingsLabels();openSpeed();}
-            else{playbackSpeed=rates[n];boostRestore=-1f;if(speedLocked)App.prefs().edit().putFloat("play_speed",playbackSpeed).apply();applyPlaybackSpeed(true);}
+    private static final class QuickChip {
+        final String label;final boolean selected,dividerBefore;final Runnable onClick;
+        QuickChip(String label,boolean selected,boolean dividerBefore,Runnable onClick){this.label=label;this.selected=selected;this.dividerBefore=dividerBefore;this.onClick=onClick;}
+    }
+    private void buildQuickBar(){
+        quickBar=Ui.column(this);
+        quickBar.setPadding(dp(feedMode?32:48),dp(36),dp(feedMode?32:48),dp(feedMode?18:26));
+        quickBar.setBackground(scrim(false));
+        quickBar.setClipChildren(false);quickBar.setClipToPadding(false);
+        quickBar.setVisibility(View.GONE);
+        LinearLayout header=Ui.row(this);header.setGravity(Gravity.CENTER_VERTICAL);
+        quickBarTitle=text("",16,0xFFFFFFFF,true);header.addView(quickBarTitle,Ui.lp(-2,-2));
+        TextView hint=text("左右选择 · 确定生效 · 返回关闭",12,0x99FFFFFF,false);
+        LinearLayout.LayoutParams hLp=Ui.lp(-2,-2);hLp.leftMargin=dp(14);header.addView(hint,hLp);
+        quickBar.addView(header,Ui.lp(-1,-2));
+        quickStripScroll=new HorizontalScrollView(this);
+        quickStripScroll.setHorizontalScrollBarEnabled(false);quickStripScroll.setFocusable(false);
+        quickStripScroll.setClipChildren(false);quickStripScroll.setClipToPadding(false);
+        quickStripRow=Ui.row(this);quickStripRow.setGravity(Gravity.CENTER_VERTICAL);
+        quickStripRow.setClipChildren(false);quickStripRow.setClipToPadding(false);
+        quickStripScroll.addView(quickStripRow,new FrameLayout.LayoutParams(-2,-2));
+        LinearLayout.LayoutParams sLp=Ui.lp(-1,-2);sLp.topMargin=dp(14);
+        quickBar.addView(quickStripScroll,sLp);
+        root.addView(quickBar,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+    }
+    private void openQuickStrip(String heading,List<QuickChip> chips,int focusIndex){
+        if(quickBar==null || chips.isEmpty())return;
+        boolean alreadyOpen=isQuickBarOpen();
+        if(!alreadyOpen){quickBarRestoreChrome=chromeVisible;quickBarRestoreFocus=focusedView();}
+        ui.removeCallbacks(hideTask);
+        if(chromeVisible)hideChrome();
+        if(deck!=null){deck.animate().cancel();deck.setVisibility(View.INVISIBLE);}
+        quickBarTitle.setText(heading);
+        quickStripRow.removeAllViews();
+        final List<TextView> views=new ArrayList<>();
+        for(int i=0;i<chips.size();i++){
+            final QuickChip item=chips.get(i);
+            if(item.dividerBefore){
+                View div=new View(this);div.setBackgroundColor(0x40FFFFFF);
+                LinearLayout.LayoutParams dlp=Ui.lp(dp(1),dp(22));dlp.leftMargin=dp(6);dlp.rightMargin=dp(16);
+                quickStripRow.addView(div,dlp);
+            }
+            final TextView chip=text(item.label,15,0xFFFFFFFF,item.selected);
+            chip.setId(View.generateViewId());chip.setSingleLine(true);chip.setGravity(Gravity.CENTER);
+            chip.setFocusable(true);chip.setClickable(true);
+            if(android.os.Build.VERSION.SDK_INT>=26)chip.setDefaultFocusHighlightEnabled(false);
+            chip.setMinWidth(dp(74));Ui.padding(chip,18,0,18,0);
+            playbackTile(chip,false,item.selected,22);
+            chip.setOnFocusChangeListener((v,has)->{
+                playbackTile(chip,has,item.selected,22);
+                if(has && quickStripScroll!=null){
+                    int target=chip.getLeft()-Math.max(0,(quickStripScroll.getWidth()-chip.getWidth())/2);
+                    quickStripScroll.smoothScrollTo(Math.max(0,target),0);
+                }
+            });
+            chip.setOnClickListener(v->item.onClick.run());
+            LinearLayout.LayoutParams clp=Ui.lp(-2,dp(44));if(i<chips.size()-1)clp.rightMargin=dp(10);
+            quickStripRow.addView(chip,clp);views.add(chip);
+        }
+        for(int i=0;i<views.size();i++){
+            View v=views.get(i);
+            v.setNextFocusLeftId(views.get(i==0?0:i-1).getId());
+            v.setNextFocusRightId(views.get(i==views.size()-1?i:i+1).getId());
+            v.setNextFocusUpId(v.getId());v.setNextFocusDownId(v.getId());
+        }
+        quickBar.animate().cancel();
+        if(!alreadyOpen){quickBar.setVisibility(View.VISIBLE);quickBar.setAlpha(0f);quickBar.setTranslationY(dp(20));quickBar.animate().alpha(1f).translationY(0f).setDuration(150).start();}
+        else{quickBar.setAlpha(1f);quickBar.setTranslationY(0f);}
+        final int targetIdx=Math.max(0,Math.min(focusIndex,views.size()-1));
+        quickStripScroll.post(()->{
+            if(!isQuickBarOpen() || targetIdx>=views.size())return;
+            TextView target=views.get(targetIdx);target.requestFocus();
+            quickStripScroll.scrollTo(Math.max(0,target.getLeft()-Math.max(0,(quickStripScroll.getWidth()-target.getWidth())/2)),0);
         });
     }
+    private void closeQuickBar(boolean restore){
+        if(!isQuickBarOpen())return;
+        quickBar.animate().cancel();quickBar.setVisibility(View.GONE);
+        if(restore && !destroyed)restoreChrome(quickBarRestoreChrome,quickBarRestoreFocus);
+    }
+    private void openSpeed(){openSpeed(-1);}
+    private void openSpeed(int focusOverride){
+        List<QuickChip> chips=new ArrayList<>();int selected=2;
+        for(int n=0;n<PLAYBACK_SPEEDS.length;n++){
+            final float rate=PLAYBACK_SPEEDS[n];boolean cur=Math.abs(rate-playbackSpeed)<0.001f;if(cur)selected=n;
+            chips.add(new QuickChip(formatSpeed(rate),cur,false,()->{
+                playbackSpeed=rate;boostRestore=-1f;
+                if(speedLocked)App.prefs().edit().putFloat("play_speed",playbackSpeed).apply();
+                applyPlaybackSpeed(true);closeQuickBar(true);
+            }));
+        }
+        final int lockIndex=chips.size();
+        chips.add(new QuickChip("换集保持 · "+(speedLocked?"开":"关"),speedLocked,true,()->{
+            speedLocked=!speedLocked;
+            App.prefs().edit().putBoolean("speed_lock",speedLocked).putFloat("play_speed",playbackSpeed).apply();
+            updateSettingsLabels();openSpeed(lockIndex);
+        }));
+        openQuickStrip("播放倍速",chips,focusOverride>=0?focusOverride:selected);
+    }
     private void openQuality(){
-        if(episodes==null)return;final int request=sequence;Episode episode=episodes.get(index);String vid=episode.vid;
+        if(episodes==null)return;final int request=sequence;Episode episode=episodes.get(index);
         ui.removeCallbacks(hideTask);toast("正在读取可用清晰度");
         App.io().execute(()->{try{
             List<Gear> all=gearsFor(episode);TreeMap<Integer,Gear> choices=new TreeMap<>(Collections.reverseOrder());
             for(Gear gear:VideoDecoderSupport.compatible(all))if(gear.shortSide()>0 && gear.shortSide()<=effectiveCeiling() && !choices.containsKey(gear.shortSide()))choices.put(gear.shortSide(),gear);
             List<Gear> gears=new ArrayList<>(choices.values());
             ui.post(()->{if(destroyed || request!=sequence)return;
-                List<String> labels=new ArrayList<>();int selected=0;
-                for(int n=0;n<gears.size();n++){Gear gear=gears.get(n);labels.add(gear.shortSide()+"P");if(Objects.equals(gear.definition,prefer))selected=n;}
                 if(gears.isEmpty()){toast("本集清晰度暂未返回，请重试");return;}
-                options("清晰度",labels,selected,n->{
-                    String next=gears.get(n).definition;if(Objects.equals(next,prefer))return;
-                    restorePosition=0;restorePaused=paused;
-                    if(prepared && player!=null)try{restorePosition=player.getCurrentPosition();}catch(IllegalStateException ignored){}
-                    prefer=next;App.prefs().edit().putString("quality",prefer).apply();keepRate=true;playAt(index);
-                });
+                List<QuickChip> chips=new ArrayList<>();int selected=0;
+                for(int n=0;n<gears.size();n++){
+                    final Gear gear=gears.get(n);boolean cur=Objects.equals(gear.definition,prefer);if(cur)selected=n;
+                    chips.add(new QuickChip(qualityChipLabel(gear.shortSide()),cur,false,()->{
+                        String next=gear.definition;
+                        if(Objects.equals(next,prefer)){closeQuickBar(true);return;}
+                        closeQuickBar(false);
+                        restorePosition=0;restorePaused=paused;
+                        if(prepared && player!=null)try{restorePosition=player.getCurrentPosition();}catch(IllegalStateException ignored){}
+                        prefer=next;App.prefs().edit().putString("quality",prefer).apply();keepRate=true;playAt(index);
+                    }));
+                }
+                openQuickStrip("清晰度",chips,selected);
             });
         }catch(Exception error){ui.post(()->toast("清晰度读取失败，请重试"));}});
     }
@@ -1757,14 +1876,17 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         List<String> labels=new ArrayList<>(Arrays.asList(
                 "本集评论",
                 "整部剧的剧评",
+                "查看详情",
                 "自动连播下一集\t"+(auto?"开启":"关闭"),
                 "手机遥控\t扫码连接"));
         if(seriesDetail!=null && seriesDetail.multiSeason)labels.add("切换季"+(seriesDetail.seasonIndex>0?"\t当前第 "+seriesDetail.seasonIndex+" 季":""));
         options("更多",labels,-1,focus,n->{
             if(n==0)showComments(true);
             else if(n==1)showComments(false);
-            else if(n==2)options("自动连播下一集",Arrays.asList("开启","关闭"),auto?0:1,k->{setAutoNext(k==0);openPlaybackSettings(2);});
-            else if(n==3)ink.pengfei.lvguo.remote.Pairing.show(this);
+            // 进详情前记下进度，详情里「继续看」从这里接着放
+            else if(n==2){if(settingsDialog!=null)settingsDialog.dismiss();openSeriesDetail();}
+            else if(n==3)options("自动连播下一集",Arrays.asList("开启","关闭"),auto?0:1,k->{setAutoNext(k==0);openPlaybackSettings(3);});
+            else if(n==4)ink.pengfei.lvguo.remote.Pairing.show(this);
             else openSeasons();
         });
     }
@@ -1817,6 +1939,13 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private int browseSeasonRequest, episodeOverlayGen;
     private LinearLayout episodeDetailBox, episodeSeasonTabs, episodeRangeTabsHost;
     private HorizontalScrollView episodeSeasonScroll;
+    /** 倍速 / 清晰度：底部一条横向可选的胶囊条（左右选、确定生效、返回关闭），不再弹竖列表挡画面 */
+    private static final float[] PLAYBACK_SPEEDS={0.5f,0.75f,1.0f,1.25f,1.5f,1.75f,2.0f,2.25f,2.5f,2.75f,3.0f};
+    private LinearLayout quickBar,quickStripRow;
+    private HorizontalScrollView quickStripScroll;
+    private TextView quickBarTitle;
+    private View quickBarRestoreFocus;
+    private boolean quickBarRestoreChrome;
     private android.widget.ImageView episodeDetailCover;
     private TextView episodeDetailTitle, episodeDetailMeta, episodeDetailIntro, episodePlayingStatus, episodeCountText;
     private final List<TextView> seasonTabViews = new ArrayList<>();
@@ -2046,7 +2175,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             for(Repo.Season s:browseSeasons)if(s.id.equals(browseSeriesId)){parts.add("第 "+s.number+" 季");break;}
         }
         int eps=browseEpisodes!=null?browseEpisodes.size():0;
-        if(eps>0)parts.add("全 "+eps+" 集");
+        if(eps>0)parts.add(d!=null && d.isOngoing()?"更新至 "+eps+" 集":"全 "+eps+" 集");
         if(d!=null && d.playCount>0){
             if(d.playCount>=100_000_000L)parts.add(String.format(Locale.US,"%.1f亿播放",d.playCount/1e8));
             else if(d.playCount>=10_000L)parts.add(String.format(Locale.US,"%.1f万播放",d.playCount/1e4));
@@ -2349,6 +2478,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             if(key==KeyEvent.KEYCODE_MENU){if(event.getAction()==KeyEvent.ACTION_DOWN)hideChrome();return true;}
             if(glassMenu.handleKey(event))return true;
         }
+        if(isQuickBarOpen()){
+            if(event.getAction()==KeyEvent.ACTION_DOWN && (key==KeyEvent.KEYCODE_MENU || key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN)){closeQuickBar(true);return true;}
+            return false;
+        }
         boolean center=key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER;
         if(center && !isEpisodeOpen() && !overlayOpen()){
             if(event.getAction()==KeyEvent.ACTION_DOWN){
@@ -2413,6 +2546,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             if(chromeVisible){hideChrome();return;}
             focusPlaybackNavigation();return;
         }
+        if(isQuickBarOpen()){closeQuickBar(true);return;}
         if(errorVisible()){exitPlayback();return;}
         if(upNextVisible() && !chromeVisible){upNextCancelled=true;hideUpNext();discardQueuedEpisode();notice("本集播完后不再自动连播");return;}
         if(commentsDialog!=null && commentsDialog.isShowing()){ink.pengfei.lvguo.ui.widget.CommentsDialog.back(commentsDialog);return;}
@@ -3352,11 +3486,12 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         ink.pengfei.lvguo.model.Series item=feedIndex>=0 && feedIndex<feedList.size()?feedList.get(feedIndex):null;
         int count=episodes!=null && !degraded?episodes.size():item!=null?item.episodeCount:0;
         int number=episodes!=null && index>=0 && index<episodes.size()?episodes.get(index).index:0;
-        String key=seriesId+"#"+number+"#"+count+"#"+feedIndex+"#"+feedList.size()+"#"+(seriesDetail!=null);
+        String key=seriesId+"#"+number+"#"+count+"#"+feedIndex+"#"+feedList.size()+"#"+(seriesDetail!=null)+"#"+(seriesDetail!=null?seriesDetail.serialStatus:"");
         if(key.equals(feedShownKey))return;
         feedShownKey=key;
         feedTitle.setText(seriesTitle!=null && !seriesTitle.isEmpty()?seriesTitle:item!=null?item.title:"");
-        feedMeta.setText(number>0 && count>0?"第 "+number+" 集  /  全 "+count+" 集":count>0?"全 "+count+" 集":"");
+        String countLabel=seriesDetail!=null && seriesDetail.isOngoing()?"更新至 "+count+" 集":"全 "+count+" 集";
+        feedMeta.setText(number>0 && count>0?"第 "+number+" 集  /  "+countLabel:count>0?countLabel:"");
         feedMeta.setVisibility(feedMeta.length()>0?View.VISIBLE:View.GONE);
         List<String> parts=new ArrayList<>();
         String heat=item==null?"":item.playText();if(!heat.isEmpty())parts.add(heat);
@@ -3496,8 +3631,9 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(action.equals("autoplay")){setAutoNext(body.optBoolean("enabled"));return;}
         if(action.equals("speedLock")){speedLocked=body.optBoolean("enabled");App.prefs().edit().putBoolean("speed_lock",speedLocked).putFloat("play_speed",playbackSpeed).apply();updateSettingsLabels();return;}
         if(action.equals("speed")){
-            float speed=(float)body.optDouble("speed",1);boolean valid=false;for(float rate:new float[]{.75f,1f,1.25f,1.5f,1.75f,2f})if(speed==rate)valid=true;
-            if(!valid)throw new IllegalArgumentException("不支持的倍速");playbackSpeed=speed;if(speedLocked)App.prefs().edit().putFloat("play_speed",speed).apply();applyPlaybackSpeed(false);return;
+            float speed=(float)body.optDouble("speed",1);float matched=-1f;
+            for(float rate:PLAYBACK_SPEEDS)if(Math.abs(speed-rate)<0.001f){matched=rate;break;}
+            if(matched<0f)throw new IllegalArgumentException("不支持的倍速");playbackSpeed=matched;if(speedLocked)App.prefs().edit().putFloat("play_speed",matched).apply();applyPlaybackSpeed(false);return;
         }
         String quality=body.optString("quality");org.json.JSONArray choices=remoteQualities();boolean valid=false;for(int n=0;n<choices.length();n++)if(quality.equals(choices.optJSONObject(n).optString("id")))valid=true;
         if(!valid)throw new IllegalArgumentException("此清晰度暂不可用");if(Objects.equals(quality,prefer))return;

@@ -58,6 +58,10 @@ public final class Repo {
         public String cover = "";
         public String intro = "";
         public int episodeCount;
+        /** 连载状态：finished / ongoing / upcoming / unknown（旧核心没这个字段按 unknown） */
+        public String serialStatus = "unknown";
+        public String statusText = "";
+        public boolean isOngoing() { return "ongoing".equals(serialStatus); }
         public boolean multiSeason;
         public int seasonIndex;
         public String relatedAlbumId = "";
@@ -152,6 +156,9 @@ public final class Repo {
         d.cover = o.optString("cover");
         d.intro = o.optString("intro");
         d.episodeCount = o.optInt("count");
+        d.serialStatus = o.optString("serialStatus", "unknown");
+        if (d.serialStatus == null || d.serialStatus.isEmpty()) d.serialStatus = "unknown";
+        d.statusText = o.optString("statusText", "");
         d.rating = o.optString("rating");
         d.heatText = o.optString("heat");
         d.hotTag = o.optString("tag");
