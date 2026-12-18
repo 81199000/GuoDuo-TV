@@ -503,7 +503,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         menuFavorite.title(fav?"已收藏":"收藏").filled(fav).current(fav);
     }
     private void showSeekBar(){
-        if(seekBar==null)return;
+        if(seekBar==null || isQuickBarOpen())return;   // 倍速/清晰度条开着时不出进度条，两条会叠在一起
         ui.removeCallbacks(seekBarHide);
         seekBar.animate().cancel();
         if(seekBar.getVisibility()!=View.VISIBLE){seekBar.setAlpha(0f);seekBar.setVisibility(View.VISIBLE);}
@@ -1777,6 +1777,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         ui.removeCallbacks(hideTask);
         if(chromeVisible)hideChrome();
         if(deck!=null){deck.animate().cancel();deck.setVisibility(View.INVISIBLE);}
+        // 暂停时进度条是常显的，和倍速/清晰度条在同一个位置：先收起，关掉选择条再放回来
+        if(seekBar!=null){ui.removeCallbacks(seekBarHide);seekBar.animate().cancel();seekBar.setVisibility(View.GONE);refreshMiniBar();}
         quickBarTitle.setText(heading);
         quickStripRow.removeAllViews();
         final List<TextView> views=new ArrayList<>();
@@ -1824,6 +1826,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(!isQuickBarOpen())return;
         quickBar.animate().cancel();quickBar.setVisibility(View.GONE);
         if(restore && !destroyed)restoreChrome(quickBarRestoreChrome,quickBarRestoreFocus);
+        if(!destroyed && paused && !ended)showSeekBar();
     }
     private void openSpeed(){openSpeed(-1);}
     private void openSpeed(int focusOverride){
