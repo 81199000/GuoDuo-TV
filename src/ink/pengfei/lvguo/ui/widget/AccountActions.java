@@ -46,7 +46,7 @@ public final class AccountActions {
         host.startActivity(new Intent(host, ink.pengfei.lvguo.ui.LoginActivity.class));
     }
 
-    /** 开机先问谁在看（设置开启且存了两个以上账号时，每次启动问一次；刚切换过的这次不问）。 */
+    /** 开机先问谁在看（默认开启；存了两个以上账号时，每次启动问一次；刚切换过的这次不问）。 */
     public static void maybeAskOnStart(Activity host) {
         if (askedThisProcess || !Accounts.askOnStart() || Accounts.switchedThisLaunch()) return;
         List<Accounts.Entry> list = Accounts.list();

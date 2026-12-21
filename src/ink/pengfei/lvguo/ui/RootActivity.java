@@ -492,7 +492,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             }
         }
         Page p = mPages[index];
-        setTopNavShown(index != TAB_FEED);
+        setTopNavShown(index != TAB_FEED && !shelfHome(index));
         paintTopNav();
         if (!force && index != TAB_FEED && !leavingFeed) Ui.enter(p.root, 0, 14, 220);   // 切换页面：轻微上浮淡入
         p.onShow();
@@ -515,7 +515,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             case TAB_MINE:
                 return new SettingsPage();
             default:
-                return new HomePage();
+                return ink.pengfei.lvguo.ui.page.ShelfPage.enabled() ? new ink.pengfei.lvguo.ui.page.ShelfPage() : new HomePage();
         }
     }
 
@@ -734,6 +734,9 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
             }
             return true;
         }
+        // 首页专辑架：左右翻盒、OK 播放、长按 OK 详情、下 = 分类、上 = 顶部菜单栏
+        if (mCur == TAB_HOME && !isOverlayOpen() && mPages[TAB_HOME] instanceof ink.pengfei.lvguo.ui.page.ShelfPage
+                && ((ink.pengfei.lvguo.ui.page.ShelfPage) mPages[TAB_HOME]).handleKey(event)) return true;
         // 首页「类别」玻璃下拉开着：上下选、确定进
         if (mCur == TAB_HOME && !isOverlayOpen() && mPages[TAB_HOME] instanceof HomePage
                 && ((HomePage) mPages[TAB_HOME]).handleKey(event)) return true;
@@ -984,6 +987,16 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mContent.getLayoutParams();
         int top = shown ? Ui.dp(this, TOP_NAV_DP) : 0;
         if (lp.topMargin != top) { lp.topMargin = top; mContent.setLayoutParams(lp); }
+    }
+
+    private boolean shelfHome(int index) { return index == TAB_HOME && mPages[TAB_HOME] instanceof ink.pengfei.lvguo.ui.page.ShelfPage; }
+
+    /** 专辑架整屏：顶部菜单栏平时藏起来，按上键才浮在专辑架上面（不挤内容）。 */
+    public void setTopNavOverlay(boolean shown) {
+        if (mTopNav == null || !shelfHome(mCur)) return;
+        if (shown == (mTopNav.getVisibility() == View.VISIBLE)) return;
+        if (shown) { mTopNav.setVisibility(View.VISIBLE); Ui.enter(mTopNav, 0, -12, 180); }
+        else mTopNav.setVisibility(View.GONE);
     }
 
     /** 焦点放到顶部导航的当前页那一项。 */

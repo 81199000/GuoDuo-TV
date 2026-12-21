@@ -356,8 +356,9 @@ public class MePage extends Page {
         List<Store.Item> history = Store.history();
         boolean restoreHistoryFocus = historyRow.hasFocusInside();
         historyRow.clear();
+        if (history.size() > ROW_MAX) historyRow.add(moreTile("观看历史", history, true, true));
         for (int i = 0; i < Math.min(ROW_MAX, history.size()); i++) historyRow.add(historyCard(history.get(i)));
-        if (history.size() > ROW_MAX) historyRow.add(moreTile("观看历史", history, true));
+        if (history.size() > ROW_MAX) historyRow.add(moreTile("观看历史", history, true, false));
         historyCount.setText(history.isEmpty() ? "" : history.size() + " 部");
         historyEmpty.setVisibility(history.isEmpty() ? View.VISIBLE : View.GONE);
         historyRow.setVisibility(history.isEmpty() ? View.GONE : View.VISIBLE);
@@ -367,8 +368,9 @@ public class MePage extends Page {
         List<Store.Item> favs = Store.favorites();
         boolean restoreFavoriteFocus = favoriteRow.hasFocusInside();
         favoriteRow.clear();
+        if (favs.size() > ROW_MAX) favoriteRow.add(moreTile("我的收藏", favs, false, true));
         for (int i = 0; i < Math.min(ROW_MAX, favs.size()); i++) favoriteRow.add(favoriteCard(favs.get(i)));
-        if (favs.size() > ROW_MAX) favoriteRow.add(moreTile("我的收藏", favs, false));
+        if (favs.size() > ROW_MAX) favoriteRow.add(moreTile("我的收藏", favs, false, false));
         favoriteCount.setText(favs.isEmpty() ? "" : favs.size() + " 部");
         favoriteEmpty.setVisibility(favs.isEmpty() ? View.VISIBLE : View.GONE);
         favoriteRow.setVisibility(favs.isEmpty() ? View.GONE : View.VISIBLE);
@@ -495,14 +497,21 @@ public class MePage extends Page {
         return t;
     }
 
-    /** 每行最多放 10 部，多出来的进「查看全部」页（网格，可长按删除）。 */
+    /** 每行最多放 10 部；超过 10 部时行首、行尾各一张「查看全部」，进全量网格页（可长按删除）。 */
     private static final int ROW_MAX = 10;
 
-    private View moreTile(String title, List<Store.Item> items, boolean history) {
+    /** 行首那张拼前几部封面、写「›」；行尾那张拼后面几部、写剩余数。 */
+    private static List<String> tileCovers(List<Series> all, boolean head) {
+        return head ? HomePage.coversAfter(all, 0) : HomePage.coversAfter(all, Math.min(ROW_MAX, all.size()));
+    }
+
+    private static int tileRemaining(int size, boolean head) { return head ? 0 : Math.max(0, size - ROW_MAX); }
+
+    private View moreTile(String title, List<Store.Item> items, boolean history, boolean head) {
         final List<Series> all = new ArrayList<>();
         final java.util.Map<String, Store.Item> byId = new java.util.HashMap<>();
         for (Store.Item it : items) { all.add(series(it.seriesId, it.title, it.cover, it.vid)); byId.put(it.seriesId, it); }
-        return new ink.pengfei.lvguo.ui.widget.MoreTile(ctx, Ui.CARD_W, Ui.CARD_H, HomePage.coversAfter(all, ROW_MAX), items.size() - ROW_MAX, () -> {
+        return new ink.pengfei.lvguo.ui.widget.MoreTile(ctx, Ui.CARD_W, Ui.CARD_H, tileCovers(all, head), tileRemaining(items.size(), head), () -> {
             final ListPage[] page = new ListPage[1];
             page[0] = ListPage.of(title, all, (card, s) -> {
                 Store.Item it = byId.get(s.seriesId);
@@ -620,26 +629,18 @@ public class MePage extends Page {
         List<Account.Entry> items = online ? onlineItems : offlineItems;
         boolean restoreFocus = reserveRow.hasFocusInside();
         reserveRow.clear();
+        String moreTitle = online ? "我的预约 · 已上线" : "我的预约 · 待上线";
+        if (items.size() > ROW_MAX) reserveRow.add(reservationMore(moreTitle, items, online, true));
         int n = 0;
         for (Account.Entry e : items) {
-            if (n++ >= ROW_MAX) { reserveRow.add(reservationMore(online ? "我的预约 · 已上线" : "我的预约 · 待上线", items)); break; }
+            if (n++ >= ROW_MAX) break;
             PosterCard card = new PosterCard(ctx, series(e.seriesId, e.title, e.cover, e.vid), Ui.CARD_W, Ui.CARD_H);
             card.useTitleLines();
-            if (online) {
-                card.setBadge(e.time > 0 ? date(e.time) + " 上线" : "已上线");
-                card.setOnClickListener(v -> host.openDetail(series(e.seriesId, e.title, e.cover, e.vid)));
-            } else {
-                // 待上线：有官方文案用文案，有时间写时间，都没有就只写「待上线」；点卡进详情（那里可查看 / 取消预约，取消需确认）
-                // 有预计上线时间就写时间；没有时间时官方文案带具体日期才用；「敬请期待」这类空话不显示
-                String pub = e.publishText == null ? "" : e.publishText.trim();
-                if (!pub.matches(".*\\d.*")) pub = "";
-                if (pub.length() > 9 && pub.endsWith("上线")) pub = pub.substring(0, pub.length() - 2).trim();   // 角标放不下时省掉「上线」
-                String when = e.time > 0 ? date(e.time) + " 上线" : !pub.isEmpty() ? pub : "待上线";
-                card.setBadge(when);   // 上线时间放在封面角标，不单起一行
-                card.setOnClickListener(v -> host.openDetail(series(e.seriesId, e.title, e.cover, e.vid)));
-            }
+            card.setBadge(reservationBadge(e, online));   // 上线时间放在封面角标，不单起一行；点卡进详情（那里可查看 / 取消预约）
+            card.setOnClickListener(v -> host.openDetail(series(e.seriesId, e.title, e.cover, e.vid)));
             reserveRow.add(card);
         }
+        if (items.size() > ROW_MAX) reserveRow.add(reservationMore(moreTitle, items, online, false));
         reserveRow.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
         reserveEmpty.setText("暂无预约");
         reserveEmpty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
@@ -647,11 +648,27 @@ public class MePage extends Page {
         bindNav(navId);
     }
 
-    private View reservationMore(String title, List<Account.Entry> items) {
+    /**
+     * 预约角标：已上线写「某月某日 上线」；待上线有预计时间写时间，没有时间时官方文案带具体日期才用，
+     * 「敬请期待」这类空话不显示，都没有就写「待上线」。行内卡片和「查看全部」网格共用。
+     */
+    private static String reservationBadge(Account.Entry e, boolean online) {
+        if (online) return e.time > 0 ? date(e.time) + " 上线" : "已上线";
+        String pub = e.publishText == null ? "" : e.publishText.trim();
+        if (!pub.matches(".*\\d.*")) pub = "";
+        if (pub.length() > 9 && pub.endsWith("上线")) pub = pub.substring(0, pub.length() - 2).trim();   // 角标放不下时省掉「上线」
+        return e.time > 0 ? date(e.time) + " 上线" : !pub.isEmpty() ? pub : "待上线";
+    }
+
+    private View reservationMore(String title, List<Account.Entry> items, boolean online, boolean head) {
         List<Series> all = new ArrayList<>();
-        for (Account.Entry e : items) all.add(series(e.seriesId, e.title, e.cover, e.vid));
-        return new ink.pengfei.lvguo.ui.widget.MoreTile(ctx, Ui.CARD_W, Ui.CARD_H, HomePage.coversAfter(all, ROW_MAX), items.size() - ROW_MAX,
-                () -> host.openList(ListPage.of(title, all, null)));
+        final java.util.Map<String, Account.Entry> byId = new java.util.HashMap<>();
+        for (Account.Entry e : items) { all.add(series(e.seriesId, e.title, e.cover, e.vid)); byId.put(e.seriesId, e); }
+        return new ink.pengfei.lvguo.ui.widget.MoreTile(ctx, Ui.CARD_W, Ui.CARD_H, tileCovers(all, head), tileRemaining(items.size(), head),
+                () -> host.openList(ListPage.of(title, all, (card, s) -> {
+                    Account.Entry e = byId.get(s.seriesId);
+                    if (e != null) card.setBadge(reservationBadge(e, online));
+                })));
     }
 
     private static String date(long t) {

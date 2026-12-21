@@ -80,6 +80,25 @@ public final class ImageLoader {
         });
     }
 
+    public interface BitmapCallback { void ready(Bitmap bitmap); }
+
+    /** 直接要一张位图（自绘控件用，如首页专辑架）：内存有就当场回调，否则后台取完回主线程。 */
+    public static void bitmap(final String input, final int reqW, final BitmapCallback cb) {
+        final String url = ImageUrls.compatible(input);
+        if (url == null || url.isEmpty() || cb == null) return;
+        final String k = key(url, reqW);
+        Bitmap hit = MEM.get(k);
+        if (hit != null) { cb.ready(hit); return; }
+        IMAGES.execute(() -> {
+            Bitmap b = MEM.get(k);
+            if (b == null) { try { b = fetch(url, reqW); } catch (Throwable ignored) { } }
+            if (b == null) return;
+            MEM.put(k, b);
+            final Bitmap out = b;
+            MAIN.post(() -> cb.ready(out));
+        });
+    }
+
     public static synchronized void load(final String input, final ImageView view, final int reqW, final int reqH) {
         final String url=ImageUrls.compatible(input);
         if (view == null) return;

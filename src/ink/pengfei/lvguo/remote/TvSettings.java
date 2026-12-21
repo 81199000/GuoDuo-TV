@@ -110,7 +110,8 @@ public final class TvSettings {
                         choice("quality", "默认画质", QUALITY, qualityIndex(), null),
                         toggle("autoplay", "自动连播", App.prefs().getBoolean("autoplay_next", true), null),
                         toggle("speedlock", "保持倍速", App.prefs().getBoolean("speed_lock", false), null),
-                        choice("ambient", "环境光", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), "竖屏剧把画面边缘实时延展到两侧，整屏像一块横屏"),
+                        choice("ambient", "环境光", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), "竖屏剧两侧用封面模糊铺底，静止不动、不费电"),
+                        toggle("back_confirm", "返回二次确认", ink.pengfei.lvguo.PlaybackHostActivity.backConfirmEnabled(), "播放时连按两次返回键才退出，防误触"),
                         toggle("home_preview", "首页预告", App.prefs().getBoolean("home_preview", true), "焦点停在一部剧上，大海报直接静音播放")))
                 .put(group("弹幕", null,
                         toggle("dm_on", "弹幕显示", DanmakuView.enabled(), null),
@@ -210,6 +211,7 @@ public final class TvSettings {
                 break;
             case "autoplay": if (!live("autoplay", on)) e.putBoolean("autoplay_next", on).apply(); break;
             case "home_preview": e.putBoolean("home_preview", on).apply(); break;
+            case "back_confirm": e.putBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_BACK_CONFIRM, on).apply(); break;
             case "speedlock": if (!live("speedLock", on)) e.putBoolean("speed_lock", on).apply(); break;
             case "dm_on": e.putBoolean("dm_on", on).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_speed": e.putInt("dm_speed", clamp(i, DanmakuView.SPEED_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;

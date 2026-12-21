@@ -55,6 +55,9 @@ public final class GlassMenu extends LinearLayout {
     };
     private int selected;
     private boolean showing;
+    /** 旁观态：菜单亮着但不选中任何项（暂停时自动出来），按右键才进菜单。 */
+    private boolean passive;
+    private int lastSelected;
     private Runnable onHidden;
 
     public GlassMenu(Context c) {
@@ -99,12 +102,28 @@ public final class GlassMenu extends LinearLayout {
 
     public void setOnHidden(Runnable r) { onHidden = r; }
     public void setHold(Hold h) { hold = h; }
+    private Hold passiveHome;
+    /** 返回 true 时（如仍在暂停）左键从菜单退回旁观态，而不是吞掉。 */
+    public void setPassiveHome(Hold h) { passiveHome = h; }
     /** 用户主动点开的下拉（如首页「类别」）不自动收起，只有返回键 / 选了一项才收。 */
     public void setAutoHide(boolean on) { autoHideOn = on; poke(); }
     public boolean isShowing() { return showing; }
-    public int selectedIndex() { return selected; }
+    public int selectedIndex() { return passive ? lastSelected : selected; }
+    public boolean isPassive() { return showing && passive; }
+
+    /** 暂停时自动亮出：不高亮、不自动收起、不吃按键；右键进菜单。 */
+    public void showPassive() {
+        boolean was = showing;
+        if (!passive) lastSelected = Math.max(0, selected);
+        passive = true;
+        if (!was) show(lastSelected); else { paint(); handler.removeCallbacks(autoHide); }
+        passive = true;
+        paint();
+        handler.removeCallbacks(autoHide);
+    }
 
     public void show(int select) {
+        passive = false;
         selected = Math.max(0, Math.min(items.size() - 1, select));
         paint();
         if (!showing) {
@@ -123,6 +142,7 @@ public final class GlassMenu extends LinearLayout {
     public void hide() {
         if (!showing) return;
         showing = false;
+        if (passive) { passive = false; selected = lastSelected; }
         handler.removeCallbacks(autoHide);
         animate().cancel();
         animate().alpha(0f).translationX(dp(28)).setDuration(160)
@@ -133,7 +153,7 @@ public final class GlassMenu extends LinearLayout {
     /** 有操作：重新计 5 秒。 */
     public void poke() {
         handler.removeCallbacks(autoHide);
-        if (showing && autoHideOn) handler.postDelayed(autoHide, AUTO_HIDE_MS);
+        if (showing && autoHideOn && !passive) handler.postDelayed(autoHide, AUTO_HIDE_MS);
     }
 
     /** 子面板打开期间不自动收起；子面板关掉后调 poke() 重新计时。 */
@@ -148,7 +168,15 @@ public final class GlassMenu extends LinearLayout {
         boolean dpad = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN
                 || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
         if (!center && !dpad) return false;
+        if (passive) {
+            if (k != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+            if (e.getAction() == KeyEvent.ACTION_DOWN) { passive = false; selected = Math.max(0, Math.min(items.size() - 1, lastSelected)); paint(); poke(); }
+            return true;
+        }
         if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
+        if (k == KeyEvent.KEYCODE_DPAD_LEFT && passiveHome != null && passiveHome.active()) {
+            lastSelected = selected; passive = true; paint(); handler.removeCallbacks(autoHide); return true;
+        }
         if (k == KeyEvent.KEYCODE_DPAD_UP) move(-1);
         else if (k == KeyEvent.KEYCODE_DPAD_DOWN) move(1);
         else if (center && e.getRepeatCount() == 0) fire(selected);
@@ -172,7 +200,7 @@ public final class GlassMenu extends LinearLayout {
         Context c = getContext();
         for (int i = 0; i < items.size(); i++) {
             Item it = items.get(i);
-            boolean sel = i == selected;
+            boolean sel = !passive && i == selected;
             it.row.setBackground(sel ? Ui.round(c, 0xF2F5F5F7, 22) : null);   // 选中：圆角白底
             int fg = sel ? 0xFF111113 : it.current ? Ui.ACCENT_TEXT : 0xFFFFFFFF;
             it.icon.setColor(fg);

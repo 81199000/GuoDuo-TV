@@ -291,7 +291,7 @@ public final class Accounts {
         return n;
     }
 
-    public static boolean askOnStart() { return prefs().getBoolean(KEY_ASK_ON_START, false); }
+    public static boolean askOnStart() { return prefs().getBoolean(KEY_ASK_ON_START, true); }
 
     public static void setAskOnStart(boolean on) { prefs().edit().putBoolean(KEY_ASK_ON_START, on).apply(); }
 

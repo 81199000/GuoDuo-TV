@@ -183,11 +183,14 @@ public class SettingsPage extends Page {
                 choiceOnOff(row, "保持倍速", "换集后沿用倍速", App.prefs().getBoolean("speed_lock", false),
                         on -> App.prefs().edit().putBoolean("speed_lock", on).apply())));
         play.items.add(new Item("ambient", "环境光", () -> ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS[ink.pengfei.lvguo.ui.widget.AmbientLight.level()], row ->
-                TvDialog.choose(host, "环境光", "竖屏剧把画面边缘实时延展到两侧，整屏像一块横屏", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), row, i -> {
+                TvDialog.choose(host, "环境光", "竖屏剧两侧用封面模糊铺底，静止不动、不费电", ink.pengfei.lvguo.ui.widget.AmbientLight.LABELS, ink.pengfei.lvguo.ui.widget.AmbientLight.level(), row, i -> {
                     App.prefs().edit().putInt(ink.pengfei.lvguo.ui.widget.AmbientLight.KEY, i).apply(); host.applyAmbient(); refreshRows(); })));
         play.items.add(new Item("player_progress", "进度条常驻", () -> App.prefs().getBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_PINNED_PROGRESS, false) ? "开启" : "关闭", row ->
                 choiceOnOff(row, "进度条常驻", "播放时在画面最底边显示一条细进度线", App.prefs().getBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_PINNED_PROGRESS, false),
                         on -> App.prefs().edit().putBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_PINNED_PROGRESS, on).apply())));
+        play.items.add(new Item("back_confirm", "返回二次确认", () -> ink.pengfei.lvguo.PlaybackHostActivity.backConfirmEnabled() ? "开启" : "关闭", row ->
+                choiceOnOff(row, "返回二次确认", "播放时连按两次返回键才退出，防误触", ink.pengfei.lvguo.PlaybackHostActivity.backConfirmEnabled(),
+                        on -> App.prefs().edit().putBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_BACK_CONFIRM, on).apply())));
         play.items.add(new Item("home_preview", "首页预告", () -> App.prefs().getBoolean("home_preview", true) ? "开启" : "关闭", row ->
                 choiceOnOff(row, "首页预告", "焦点停在一部剧上，大海报直接静音播放第 1 集", App.prefs().getBoolean("home_preview", true),
                         on -> App.prefs().edit().putBoolean("home_preview", on).apply())));
@@ -222,6 +225,23 @@ public class SettingsPage extends Page {
                     Ui.saveMode(i);
                     host.applyThemeInPlace("theme");
                 })));
+        look.items.add(new Item("home_style", "首页样式", () -> ShelfPage.enabled() ? "专辑架" : "经典", row ->
+                TvDialog.choose(host, "首页样式", "专辑架：整屏一排盒子，左右翻、停下就播；经典：海报 + 多行榜单", new String[]{"专辑架", "经典"}, ShelfPage.enabled() ? 0 : 1, row, i -> {
+                    if ((i == 0) == ShelfPage.enabled()) return;
+                    App.prefs().edit().putString(ShelfPage.PREF_STYLE, i == 0 ? ShelfPage.STYLE_SHELF : ShelfPage.STYLE_CLASSIC).apply();
+                    host.applyThemeInPlace("home_style");
+                })));
+        look.items.add(new Item("shelf_quality", "专辑架效果", () -> ShelfPage.qualityLabel(ctx), row -> {
+            String cur = App.prefs().getString(ShelfPage.PREF_QUALITY, ShelfPage.Q_AUTO);
+            int sel = ShelfPage.Q_HIGH.equals(cur) ? 1 : ShelfPage.Q_LOW.equals(cur) ? 2 : 0;
+            TvDialog.choose(host, "专辑架效果", "精致：盒子带厚度、书脊和反光，中间盒微微侧转；省电：盒子平面、中间盒正对屏幕。自动：按电视配置选，翻盒卡就自动降到省电", new String[]{"自动", "精致", "省电"}, sel, row, i -> {
+                App.prefs().edit().putString(ShelfPage.PREF_QUALITY, i == 1 ? ShelfPage.Q_HIGH : i == 2 ? ShelfPage.Q_LOW : ShelfPage.Q_AUTO).apply();
+                host.applyThemeInPlace("shelf_quality");
+            });
+        }));
+        look.items.add(new Item("shelf_sound", "专辑架声音", () -> App.prefs().getBoolean(ShelfPage.PREF_SOUND, true) ? "出声" : "静音", row ->
+                choiceOnOff(row, "专辑架声音", "停在一盒上播放片段时是否出声", App.prefs().getBoolean(ShelfPage.PREF_SOUND, true),
+                        on -> App.prefs().edit().putBoolean(ShelfPage.PREF_SOUND, on).apply())));
         look.items.add(new Item("title_lines", "剧名行数", () -> PosterCard.TITLE_LINE_LABELS[PosterCard.titleLines() - 1], row ->
                 TvDialog.choose(host, "剧名行数", "海报下的剧名最多显示几行", PosterCard.TITLE_LINE_LABELS, PosterCard.titleLines() - 1, row, i -> {
                     App.prefs().edit().putInt(PosterCard.KEY_TITLE_LINES, i + 1).apply(); refreshRows(); })));

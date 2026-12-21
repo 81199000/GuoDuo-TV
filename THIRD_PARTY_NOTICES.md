@@ -13,6 +13,7 @@ Official source and license information:
 - Kotlin: https://github.com/JetBrains/kotlin
 - ZXing 3.5.3: https://github.com/zxing/zxing/tree/zxing-3.5.3 (Apache 2.0)
 - Checker Framework qualifiers: https://github.com/typetools/checker-framework (MIT)
+- Ma Shan Zheng font: https://github.com/googlefonts/mashanzheng (SIL Open Font License 1.1, `assets/licenses/MaShanZheng-OFL.txt`)
 
 Apache License 2.0 is included in `third_party/Apache-2.0.txt`.
 Dependency versions and notices supplied within the original dependency JARs

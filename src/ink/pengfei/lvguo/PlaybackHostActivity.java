@@ -191,7 +191,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         surface=new SurfaceView(this);
         surface.getHolder().addCallback(this);
         surface.setOnClickListener(v->{ if(isQuickBarOpen()){closeQuickBar(true);return;} if(feedMode){showFeedInfo();return;} if(chromeVisible) hideChrome(); else revealControls(); });
-        // 竖屏剧左右黑边的环境光（取视频画面颜色铺满背后），在视频下面
+        // 竖屏剧左右黑边的环境光（封面模糊铺底，静止），在视频下面
         ambient=new ink.pengfei.lvguo.ui.widget.AmbientLight(this);ambient.attach(surface);
         root.addView(ambient,new FrameLayout.LayoutParams(-1,-1));
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
@@ -390,6 +390,11 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(f==null || controls.contains(f) || f==centerToggle || f==timeline)root.requestFocus();
     }
     private void revealControls(){showChrome();refreshPauseState();}
+    /** 暂停时自动亮出右侧胶囊菜单（不选中，右键进去）：没有菜单键的遥控器也能用菜单。 */
+    private void showChromePassive(){
+        showChrome();
+        if(chromeVisible && glassMenu!=null && glassMenu.isShowing())glassMenu.showPassive();
+    }
     private void restoreChrome(boolean visible,View focus){
         if(isEmbeddedPlaybackHost() && !embeddedActive)return;
         if(visible)showChrome();
@@ -423,7 +428,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private ink.pengfei.lvguo.ui.widget.GlassClockPill clockView;
     /** 设置「进度条常驻」：画面最底边一条细进度线（胶囊进度条出现时让位）。 */
     private FrameLayout miniBar;private View miniFill;
-    public static final String PREF_CLOCK="player_clock",PREF_PINNED_PROGRESS="player_progress_pinned";
+    public static final String PREF_CLOCK="player_clock",PREF_PINNED_PROGRESS="player_progress_pinned",PREF_BACK_CONFIRM="back_confirm_exit";
+    /** 返回二次确认：开启后退出播放要在 2 秒内连按两次返回键，默认关闭。 */
+    public static boolean backConfirmEnabled(){return App.prefs().getBoolean(PREF_BACK_CONFIRM,false);}
+    private long backArmedAt;
     static boolean clockEnabled(){return App.prefs().getBoolean(PREF_CLOCK,true);}   // 默认一直显示右上角时间
     static boolean progressPinned(){return App.prefs().getBoolean(PREF_PINNED_PROGRESS,false);}
     private final Runnable clockTick=new Runnable(){public void run(){
@@ -487,8 +495,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         menuDanmaku=glassMenu.add(IconView.DANMAKU,"弹幕",this::menuDanmaku);
         menuFavorite=glassMenu.add(IconView.HEART,"收藏",this::toggleFavorite);
         // 评论 / 剧评 / 查看详情 / 连播 / 手机遥控 / 切换季 收在「更多」
-        glassMenu.add(IconView.BACK,"返回",this::goHome);
         glassMenu.setHold(this::overlayOpen);
+        glassMenu.setPassiveHome(()->paused && !ended);
         glassMenu.setOnHidden(()->{if(chromeVisible)hideChrome();});
         FrameLayout.LayoutParams mLp=new FrameLayout.LayoutParams(dp(ink.pengfei.lvguo.ui.widget.GlassMenu.WIDTH_DP),-2,Gravity.END|Gravity.CENTER_VERTICAL);
         mLp.rightMargin=dp(16);
@@ -535,7 +543,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     /** 确定键短按：暂停 / 继续；暂停时显示进度条和暂停标。 */
     private void togglePauseByUser(){
         togglePause();
-        if(paused && !ended)showSeekBar();else hideSeekBarSoon(900);
+        if(paused && !ended){showSeekBar();if(!feedMode)showChromePassive();}
+        else{hideSeekBarSoon(900);if(glassMenu!=null && glassMenu.isPassive())hideChrome();}
     }
     /** 确定键长按 2 秒：开 2 倍速；再长按 2 秒：恢复原来的速度。 */
     private void toggleBoost(){
@@ -914,6 +923,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(preloadTask!=null && !episode.vid.equals(preloadEpisodeVid)){preloadTask.cancel(true);preloadTask=null;preloadEpisodeVid=null;}
         loadingRequested=false;ui.removeCallbacks(delayedLoading);loading.setVisibility(View.GONE);
         ink.pengfei.lvguo.remote.PlaybackControl.starting(seriesId,seriesTitle,episode.index,playbackIntent().getStringExtra(EXTRA_COVER));
+        if(ambient!=null)ambient.setCover(playbackIntent().getStringExtra(EXTRA_COVER));
         title.setText(seriesTitle==null?"正在播放":seriesTitle);
         subtitle.setText(episodeProgressLabel(episode.index,episodes.size()));
         episodeButton.setText("选集");
@@ -2545,7 +2555,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void handleBack(){
         if((feedMode || feedReturn) && !overlayOpen()){
             // 主界面里的推荐：顶部导航在推荐页是藏着的，把焦点交还导航会立刻被送回推荐（原地打转），直接回首页
-            if(isEmbeddedPlaybackHost()){if(chromeVisible){hideChrome();return;}playbackGoHome();return;}
+            if(isEmbeddedPlaybackHost()){if(chromeVisible){hideChrome();return;}if(!confirmBackExit())return;playbackGoHome();return;}
             if(chromeVisible){hideChrome();return;}
             focusPlaybackNavigation();return;
         }
@@ -2558,7 +2568,17 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(errorVisible()){goHome();return;}
         if(glassMenu!=null && glassMenu.isShowing()){hideChrome();return;}
         if(upNextVisible()){upNextCancelled=true;hideUpNext();discardQueuedEpisode();notice("本集播完后不再自动连播");return;}
+        if(!confirmBackExit())return;
         goHome();
+    }
+    /** 返回二次确认：第一次按只提示，2 秒内再按才放行；设置里关着时直接放行。 */
+    private boolean confirmBackExit(){
+        if(!backConfirmEnabled())return true;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(backArmedAt>0 && now-backArmedAt<=2000){backArmedAt=0;return true;}
+        backArmedAt=now;
+        notice("再按一次返回键退出播放");
+        return false;
     }
     @Override public void onBackPressed(){handleBack();}
     private boolean loadingRequested;

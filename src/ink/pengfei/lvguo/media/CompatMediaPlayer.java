@@ -241,6 +241,8 @@ public final class CompatMediaPlayer extends MediaPlayer {
         if(current>0)backend.removeMediaItems(0,current);
     }
     @Override public void setDisplay(SurfaceHolder surface){holder=surface;backend.setVideoSurfaceHolder(surface);}
+    /** 画到 TextureView 的 Surface 上（专辑架盒面：要裁成盒子比例，SurfaceView 做不到）。 */
+    public void setVideoSurface(android.view.Surface surface){holder=null;backend.setVideoSurface(surface);}
     @Override public void setScreenOnWhilePlaying(boolean enabled){if(holder!=null)holder.setKeepScreenOn(enabled);}
     public void setInitialPosition(long ms){initialPositionMs=Math.max(0L,ms);}
     @Override public void prepareAsync(){
