@@ -152,23 +152,19 @@ public class AboutPage extends Page {
         }
     }
 
-    /** 抖音码卡：手机打开抖音扫一扫。码图从官网取（qr 字段），取不到用内置的那张。 */
+    /** 抖音码卡：手机打开抖音扫一扫。码图从官网取（qr 字段），没给就不显示码。 */
     private View douyinCard(org.json.JSONObject it, String footer) {
         LinearLayout dy = Ui.row(ctx);
         dy.setGravity(Gravity.CENTER_VERTICAL);
         Ui.padding(dy, 10, 10, 18, 10);
         dy.setBackground(Ui.round(ctx, Ui.SURFACE, 16));
-        // 码图：douyin-code.png 用内置那张（没网也能扫）；换了别的文件名就从官网取；没给 qr 就不显示码
         String qrName = it.optString("qr", "");
         if (!qrName.isEmpty()) {
             RoundFrame dyFrame = new RoundFrame(ctx, 48);
             ImageView dyCode = new ImageView(ctx);
             dyCode.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            if ("douyin-code.png".equals(qrName)) dyCode.setImageResource(ink.pengfei.lvguo.R.drawable.douyin_code);
-            else {
-                String qr = AboutContent.assetUrl(qrName);
-                if (qr != null) ink.pengfei.lvguo.img.ImageLoader.load(qr, dyCode, 288, 288);
-            }
+            String qr = AboutContent.assetUrl(qrName);
+            if (qr != null) ink.pengfei.lvguo.img.ImageLoader.load(qr, dyCode, 288, 288);
             dyFrame.addView(dyCode, new FrameLayout.LayoutParams(-1, -1));
             dy.addView(dyFrame, Ui.lp(Ui.dp(ctx, 96), Ui.dp(ctx, 96)));
         }
