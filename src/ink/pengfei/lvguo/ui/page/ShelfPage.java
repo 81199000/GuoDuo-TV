@@ -36,6 +36,7 @@ import ink.pengfei.lvguo.media.VideoDecoderSupport;
 import ink.pengfei.lvguo.model.Gear;
 import ink.pengfei.lvguo.model.Series;
 import ink.pengfei.lvguo.net.Browse;
+import ink.pengfei.lvguo.net.OtherSources;
 import ink.pengfei.lvguo.net.Repo;
 import ink.pengfei.lvguo.store.Store;
 import ink.pengfei.lvguo.ui.Page;
@@ -86,7 +87,22 @@ public final class ShelfPage extends Page {
             new Category("season", "系列剧新季", "series_album", "series_album_new_rank"),
             new Category("followed", "收藏最多", "all", "ranklist_followed"),
             new Category("prestige", "臻果精选", "all", "ranklist_prestige"),
+            // 另外两个片源各一架（board 空 = 它们的默认题材），不再往下细分
+            new Category("xifan", "西饭热播", OtherSources.XIFAN, ""),
+            new Category("hema", "河马短剧", OtherSources.HEMA, ""),
     };
+    /** 取一页：红果按偏移量，西饭 / 河马按页码（next = 0 表示第一页）。 */
+    private static Browse.Result fetch(Category c, int next, String session) throws Exception {
+        if (!OtherSources.XIFAN.equals(c.zone) && !OtherSources.HEMA.equals(c.zone)) return Browse.rankIn(c.zone, c.board, next, session);
+        OtherSources.Page p = OtherSources.browse(c.zone, c.board, Math.max(1, next));
+        Browse.Result r = new Browse.Result();
+        r.items.addAll(p.items);
+        r.next = p.next;
+        r.more = p.more;
+        android.util.Log.i("ShelfPage", c.id + " page=" + Math.max(1, next) + " got=" + p.items.size() + " more=" + p.more);
+        return r;
+    }
+
     private static final Map<String, List<Series>> RANK_CACHE = new HashMap<>();
     /** 每个榜单的续页游标：{next offset, session}；没有更多就不在表里。 */
     private static final Map<String, Object[]> RANK_MORE = new HashMap<>();
@@ -130,11 +146,6 @@ public final class ShelfPage extends Page {
     private boolean richMode;
     private static final int GOLD = 0xFFFFDB99;
 
-    private static float xOf(float d) {
-        float near = Math.max(-1f, Math.min(1f, d));
-        float ease = (float) Math.pow(Math.abs(near), 1.3f) * (near < 0 ? -1 : 1);
-        return ease * FIRST + (d - near) * STEP;
-    }
     /** 精致档：中间那盒停稳时也侧 12°，露出一丝盒子厚度（同手机版）；省电档正对屏幕，盒面视频不用斜着画。 */
     private float angleOf(float d) {
         float near = Math.max(-1f, Math.min(1f, d));
@@ -330,7 +341,7 @@ public final class ShelfPage extends Page {
             List<Series> got = new ArrayList<>();
             String session = UUID.randomUUID().toString();
             try {
-                Browse.Result r = Browse.rankIn(c.zone, c.board, 0, session);
+                Browse.Result r = fetch(c, 0, session);
                 got.addAll(r.items);
                 synchronized (RANK_CACHE) {
                     if (r.more && !r.items.isEmpty()) RANK_MORE.put(c.id, new Object[]{r.next > 0 ? r.next : r.items.size(), TextUtils.isEmpty(r.session) ? session : r.session});
@@ -341,6 +352,9 @@ public final class ShelfPage extends Page {
             main.post(() -> { if (token == loadToken && root != null) showItems(got, true); });
         });
     }
+
+    /** 连着几页全是重复的 */
+    private int dupPages;
 
     /** 离末尾还剩 8 盒就续下一页，接在架子尾巴上，不动当前位置。 */
     private void maybeLoadMore() {
@@ -355,7 +369,7 @@ public final class ShelfPage extends Page {
             List<Series> got = new ArrayList<>();
             Object[] nextState = null;
             try {
-                Browse.Result r = Browse.rankIn(c.zone, c.board, (Integer) cur[0], (String) cur[1]);
+                Browse.Result r = fetch(c, (Integer) cur[0], (String) cur[1]);
                 got.addAll(r.items);
                 if (r.more && !r.items.isEmpty()) nextState = new Object[]{r.next > (Integer) cur[0] ? r.next : (Integer) cur[0] + r.items.size(), TextUtils.isEmpty(r.session) ? cur[1] : r.session};
             } catch (Exception e) { android.util.Log.w("ShelfPage", "more failed: " + e); }
@@ -373,7 +387,12 @@ public final class ShelfPage extends Page {
                     List<Series> cached = RANK_CACHE.get(c.id);
                     if (cached != null) cached.addAll(fresh);
                 }
-                if (fresh.isEmpty()) return;
+                if (fresh.isEmpty()) {
+                    // 整页都是已有的：接着要下一页，连着 5 页都没新的就先停，等下次翻盒再要
+                    if (ns != null && ++dupPages < 5) maybeLoadMore(); else dupPages = 0;
+                    return;
+                }
+                dupPages = 0;
                 items.addAll(fresh);
                 renderCaption();
                 shelf.invalidate();
@@ -559,12 +578,11 @@ public final class ShelfPage extends Page {
                     previewStarted = true;
                     // 首帧出来再放声音（同手机版默认出声，设置里可关）
                     if (App.prefs().getBoolean(PREF_SOUND, true)) p.setVolume(1f, 1f);
-                    video.animate().cancel();
-                    video.animate().alpha(1f).setDuration(300).start();
+                    showVideo();
                 }
                 return false;
             });
-            p.setOnVideoSizeChangedListener((mp, w, hh) -> { if (player == p && w > 0 && hh > 0) { videoW = w; videoH = hh; fitVideo(); } });
+            p.setOnVideoSizeChangedListener((mp, w, hh) -> { if (player == p && w > 0 && hh > 0) { videoW = w; videoH = hh; shelf.placeVideo(); fitVideo(); if (previewStarted) showVideo(); } });
             p.setOnCompletionListener(mp -> { if (player == p) stopPreview(); });
             p.setOnErrorListener((mp, w, e) -> { if (player == p) stopPreview(); return true; });
             p.setDataSource(src, mediaId);
@@ -576,7 +594,15 @@ public final class ShelfPage extends Page {
         }
     }
 
-    /** 竖屏短剧按盒面裁切铺满（不拉伸）。 */
+    /** 首帧出来：横屏画面先把盒子展开再淡入，竖屏直接淡入。 */
+    private void showVideo() {
+        boolean land = shelf.landscape();
+        shelf.setOpen(previewSeries, land);
+        video.animate().cancel();
+        video.animate().alpha(1f).setStartDelay(land ? 200 : 0).setDuration(300).start();
+    }
+
+    /** 画面按盒面裁切铺满（不拉伸）。 */
     private void fitVideo() {
         int w = video.getWidth(), h = video.getHeight();
         if (w <= 0 || h <= 0 || videoW <= 0 || videoH <= 0) return;
@@ -604,6 +630,7 @@ public final class ShelfPage extends Page {
         previewToken++;
         if (pending != null) { main.removeCallbacks(pending); pending = null; }
         if (video != null) { video.animate().cancel(); video.setAlpha(0f); }
+        if (shelf != null) shelf.setOpen(null, false);
         releasePlayer();
     }
 
@@ -786,17 +813,68 @@ public final class ShelfPage extends Page {
 
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
-            float h = boxH(), w = h * 0.75f;
-            int top = Math.round(Ui.dp(ctx, 34));
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) video.getLayoutParams();
+            placeVideo();
+        }
+
+        /** 盒面视频对齐中间那盒：横竖盒大小不同，都站在同一条底线上。 */
+        void placeVideo() {
+            if (getWidth() == 0) return;
+            float full = boxH(), base = full * 0.75f;
+            boolean land = landscape();
+            float w = land ? base * LAND_W : base, h = land ? w / LAND_RATIO : full;
             int vw = Math.round(w), vh = Math.round(h), vl = Math.round(getWidth() / 2f - w / 2f);
+            int top = Math.round(Ui.dp(ctx, 34) + full - h);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) video.getLayoutParams();
             if (lp.width != vw || lp.height != vh || lp.leftMargin != vl || lp.topMargin != top) {
                 lp.width = vw; lp.height = vh; lp.leftMargin = vl; lp.topMargin = top;
                 video.setLayoutParams(lp);
             }
             // 精致档：盒面视频跟中间那盒一起侧 12°（旋转设在 TextureView 自身上，不套离屏图层，免得闪黑）
+            video.setPivotX(vw / 2f);
+            video.setPivotY(vh - full / 2f);   // 透视的视平线和画出来的盒子一致
             video.setCameraDistance(w / PERSP / 72f * getResources().getDisplayMetrics().density * 160f);
             video.setRotationY(richMode ? angleOf(0f) : 0f);
+        }
+
+        // ---------------- 盒形：封面都是竖图，平时一律竖盒；中间那盒放出横屏画面时展开成横盒，停播或翻走收回
+        private static final float LAND_W = 1.65f, LAND_RATIO = 16f / 9f;
+        private String openId;
+        private float open;   // 0 竖盒 … 1 横盒
+        private android.animation.ValueAnimator openAnim;
+        private boolean landscape() { return videoW > videoH * 1.15f; }
+        void setOpen(String id, boolean on) {
+            if (on ? id == null || id.equals(openId) && openTo == 1f : openId == null || openTo == 0f) return;
+            if (openAnim != null) openAnim.cancel();
+            if (on && !id.equals(openId)) { openId = id; open = 0f; }
+            openTo = on ? 1f : 0f;
+            openAnim = android.animation.ValueAnimator.ofFloat(open, openTo);
+            openAnim.setDuration(on ? 280 : 200);
+            openAnim.setInterpolator(new DecelerateInterpolator(1.6f));
+            openAnim.addUpdateListener(a -> { open = (float) a.getAnimatedValue(); invalidate(); });
+            openAnim.start();
+        }
+        private float openTo;
+        private float openOf(int i) { return open > 0f && openId != null && openId.equals(items.get(i).seriesId) ? open : 0f; }
+        private float widthOf(int i) { return gw * (1 + (LAND_W - 1) * openOf(i)); }
+
+        /** 第 c 盒居中时，第 i 盒中心离屏幕中心多远。侧盒按外沿等距排，宽盒不会把后面的窄盒整个挡住。 */
+        private float restX(int c, int i) {
+            if (i == c || c < 0 || c >= items.size()) return 0;
+            int dir = i > c ? 1 : -1;
+            float outer = widthOf(c) / 2 + gw * (FIRST - 0.75f) + widthOf(c + dir) / 2 + (Math.abs(i - c) - 1) * STEP * gw;
+            return dir * (outer - widthOf(i) / 4);
+        }
+        private float xAt(int i) {
+            int k = (int) Math.floor(position);
+            float f = position - k;
+            if (f < 0.0001f || k + 1 >= items.size()) return restX(k, i);
+            if (i == k) return restX(k + 1, i) * (float) Math.pow(f, 1.3f);
+            if (i == k + 1) return restX(k, i) * (float) Math.pow(1 - f, 1.3f);
+            return restX(k, i) * (1 - f) + restX(k + 1, i) * f;
+        }
+        /** 切到第 i 盒的尺寸和位置，后面的投影、盒面、书脊都按它画。 */
+        private void use(int i) {
+            bw = widthOf(i); bh = gh + (gw * LAND_W / LAND_RATIO - gh) * openOf(i); bx = xAt(i);
         }
 
         private Bitmap cover(Series s) {
@@ -818,7 +896,8 @@ public final class ShelfPage extends Page {
         }
 
         // ---------------- 3D 投影（同手机版 ShelfGeo.project：先绕竖轴转，再按 PERSP/w 透视）
-        private float gw, gh, gcx, gcy;
+        private float gw, gh, gcx, gcy;   // 竖盒尺寸（排位基准）和视平线
+        private float bw, bh, bx;         // 正在画的这一盒
         private final float[] src = new float[8], dst = new float[8];
         private final Matrix quad = new Matrix();
         private final android.graphics.Path path = new android.graphics.Path();
@@ -827,8 +906,8 @@ public final class ShelfPage extends Page {
             double a = Math.toRadians(angleOf(d));
             float c = (float) Math.cos(a), s = (float) Math.sin(a);
             float xr = x * c + z * s, zr = -x * s + z * c;
-            float wh = 1 - PERSP * zr / gw;
-            out[at] = gcx + xOf(d) * gw + xr / wh;
+            float wh = 1 - PERSP * zr / bw;
+            out[at] = gcx + bx + xr / wh;
             out[at + 1] = gcy + y / wh;
         }
         /** 本地矩形 (0,0)-(lw,lh) 贴到 dst 四点上。 */
@@ -837,12 +916,13 @@ public final class ShelfPage extends Page {
             quad.setPolyToPoly(src, 0, dst, 0, 4);
         }
         private void coverQuad(float d, boolean mirror, float axis) {
-            project(d, -gw / 2, -gh / 2, 0, dst, 0);
-            project(d, gw / 2, -gh / 2, 0, dst, 2);
-            project(d, gw / 2, gh / 2, 0, dst, 4);
-            project(d, -gw / 2, gh / 2, 0, dst, 6);
+            float top = gh / 2 - bh, bottom = gh / 2;
+            project(d, -bw / 2, top, 0, dst, 0);
+            project(d, bw / 2, top, 0, dst, 2);
+            project(d, bw / 2, bottom, 0, dst, 4);
+            project(d, -bw / 2, bottom, 0, dst, 6);
             if (mirror) for (int i = 1; i < 8; i += 2) dst[i] = 2 * axis - dst[i];
-            toQuad(gw, gh);
+            toQuad(bw, bh);
         }
 
         private final Map<Bitmap, BitmapShader> faceShaders = new java.util.WeakHashMap<>();
@@ -857,13 +937,13 @@ public final class ShelfPage extends Page {
             local.setScale(sc, sc);
             local.postTranslate((w - b.getWidth() * sc) / 2f, (h - b.getHeight() * sc) / 2f);
             sh.setLocalMatrix(local);
-            if (w == gw) { faceShaders.put(b, sh); faceSizes.put(b, new float[]{w, h}); }
+            if (w == bw) { faceShaders.put(b, sh); faceSizes.put(b, new float[]{w, h}); }
             return sh;
         }
 
         /** 盒子正面：封面铺满；精致档加影碟盒塑料感（左侧铰链条、斜向覆膜反光、细边）。 */
         private void face(Canvas canvas, Series s, Bitmap b, float dim, boolean glossy) {
-            float w = gw, h = gh, r = Ui.dp(ctx, 3);
+            float w = bw, h = bh, r = Ui.dp(ctx, 3);
             rect.set(0, 0, w, h);
             fill.setStyle(Paint.Style.FILL);
             fill.setShader(null);
@@ -899,33 +979,33 @@ public final class ShelfPage extends Page {
         private void spine(Canvas canvas, float d, Series s, Bitmap b) {
             float t = Math.max(Ui.dp(ctx, 5), gw * DEPTH);
             float outer = angleOf(d) > 0 ? -1f : 1f;
-            float ex = outer * gw / 2;
+            float ex = outer * bw / 2;
             float z0 = outer > 0 ? 0 : -t, z1 = outer > 0 ? -t : 0;
-            project(d, ex, -gh / 2, z0, dst, 0);
-            project(d, ex, -gh / 2, z1, dst, 2);
+            project(d, ex, gh / 2 - bh, z0, dst, 0);
+            project(d, ex, gh / 2 - bh, z1, dst, 2);
             project(d, ex, gh / 2, z1, dst, 4);
             project(d, ex, gh / 2, z0, dst, 6);
-            toQuad(t, gh);
+            toQuad(t, bh);
             float facing = (float) Math.abs(Math.sin(Math.toRadians(angleOf(d))));
             canvas.save();
             canvas.concat(quad);
-            canvas.clipRect(0, 0, t, gh);
+            canvas.clipRect(0, 0, t, bh);
             fill.setColor(CASE);
-            canvas.drawRect(0, 0, t, gh, fill);
-            if (b != null) { paint.setShader(shaderFor(b, t, gh)); canvas.drawRect(0, 0, t, gh, paint); paint.setShader(null); }
+            canvas.drawRect(0, 0, t, bh, fill);
+            if (b != null) { paint.setShader(shaderFor(b, t, bh)); canvas.drawRect(0, 0, t, bh, paint); paint.setShader(null); }
             fill.setColor(0x73000000);
-            canvas.drawRect(0, 0, t, gh, fill);
+            canvas.drawRect(0, 0, t, bh, fill);
             String title = s.title == null ? "" : s.title;
             spineText.setTextSize(Math.max(Ui.dp(ctx, 6), t * 0.5f));
             canvas.save();
-            canvas.rotate(90, t / 2, gh / 2);
+            canvas.rotate(90, t / 2, bh / 2);
             Paint.FontMetrics fm = spineText.getFontMetrics();
-            canvas.drawText(title, t / 2, gh / 2 - (fm.ascent + fm.descent) / 2, spineText);
+            canvas.drawText(title, t / 2, bh / 2 - (fm.ascent + fm.descent) / 2, spineText);
             canvas.restore();
             float line = Ui.dp(ctx, 1) * 0.8f;
-            fill.setColor(0x40FFFFFF); canvas.drawRect(0, 0, line, gh, fill);
-            fill.setColor(0x66000000); canvas.drawRect(t - line, 0, t, gh, fill);
-            fill.setColor(Math.round(255 * 0.32f * (1 - facing)) << 24); canvas.drawRect(0, 0, t, gh, fill);
+            fill.setColor(0x40FFFFFF); canvas.drawRect(0, 0, line, bh, fill);
+            fill.setColor(0x66000000); canvas.drawRect(t - line, 0, t, bh, fill);
+            fill.setColor(Math.round(255 * 0.32f * (1 - facing)) << 24); canvas.drawRect(0, 0, t, bh, fill);
             canvas.restore();
         }
         private final Paint spineText = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -987,7 +1067,7 @@ public final class ShelfPage extends Page {
                 Series s = items.get(i);
                 Bitmap b = cover(s);
                 if (b == null) continue;
-                coverQuad(d, true, axis);
+                use(i); coverQuad(d, true, axis);
                 canvas.save(); canvas.concat(quad); face(canvas, s, b, dimOf(d), false); canvas.restore();
             }
             if (fadeAxis != axis || fadeH != gh) {
@@ -1001,7 +1081,7 @@ public final class ShelfPage extends Page {
                 Series s = items.get(i);
                 Bitmap b = cover(s);
                 float dim = dimOf(d);
-                coverQuad(d, false, 0);
+                use(i); coverQuad(d, false, 0);
                 canvas.save(); canvas.concat(quad); face(canvas, s, b, dim, richMode); canvas.restore();
                 if (richMode && Math.abs(Math.sin(Math.toRadians(angleOf(d)))) > 0.035f) spine(canvas, d, s, b);
             }
