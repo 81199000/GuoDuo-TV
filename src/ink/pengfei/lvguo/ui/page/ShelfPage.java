@@ -412,8 +412,16 @@ public final class ShelfPage extends Page {
         return out;
     }
 
+    /** 继续观看排第一的那部：看完退回来发现换了，就停到新的第一个（同手机版） */
+    private String continueFirst;
+
     private void showItems(List<Series> list, boolean reset) {
         String keep = !reset && target < items.size() ? items.get(target).seriesId : null;
+        if ("continue".equals(category.id) && !list.isEmpty()) {
+            String first = list.get(0).seriesId;
+            if (continueFirst != null && !continueFirst.equals(first)) keep = null;
+            continueFirst = first;
+        }
         items.clear(); items.addAll(list);
         history.clear();
         for (Store.Item it : Store.history()) if (it.seriesId != null && !history.containsKey(it.seriesId)) history.put(it.seriesId, it);

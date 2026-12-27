@@ -184,7 +184,7 @@ public class CardGrid extends LinearLayout {
 
         for (int i = mShown; i < end; i++) {
             if (col == 0) {
-                row = Ui.row(getContext());row.setClipChildren(false);row.setClipToPadding(false);row.setTag(i);centerRow(row);
+                row = Ui.row(getContext());row.setGravity(Gravity.TOP);row.setClipChildren(false);row.setClipToPadding(false);row.setTag(i);centerRow(row);
                 LinearLayout.LayoutParams rlp = Ui.lp(-1, -2);
                 rlp.bottomMargin = mGap;
                 addView(row, rlp);

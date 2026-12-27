@@ -181,6 +181,7 @@ public final class Store {
 
     /** Discard the previous account's local library without syncing deletions. */
     public static synchronized void clearAccountData() {
+        seenPrefs().edit().clear().apply();
         for (String key : new String[]{"fav", "like", "history", "fav_pending"}) data().remove(key);
         flush();
         notifyChanged();
@@ -383,6 +384,7 @@ public final class Store {
     }
 
     public static synchronized void remove(String key, String seriesId) {
+        if ("history".equals(key) && seriesId != null) seenPrefs().edit().remove(seriesId).apply();
         boolean favorite = "fav".equals(key);
         if (favorite && ink.pengfei.lvguo.net.Session.loggedIn()) favoriteIntent(seriesId, false);
         if ("history".equals(key) && sync != null && ink.pengfei.lvguo.net.Session.loggedIn() && isIn(key, seriesId)) {
@@ -501,6 +503,7 @@ public final class Store {
     public static synchronized void markHistory(String seriesId, String title, int episode,
                                    int episodeIndex, String vid, String cover) {
         if (seriesId == null) return;
+        seedSeen(seriesId);
         JSONArray a = arr("history");
         JSONObject keep = null;
         for (int i = 0; i < a.length(); i++) {
@@ -609,7 +612,39 @@ public final class Store {
         if (pending.length() == 0) data().remove("fav_pending");
         flush();
     }
+    // ---- 看过哪些集（选集变灰用）：单独存一份，云端历史合并时不会被冲掉
+    private static android.content.SharedPreferences seenPrefs() {
+        return App.ctx().getSharedPreferences("watched_episodes", android.content.Context.MODE_PRIVATE);
+    }
+    /** 看过的集（从 0 数）；还没单独记过的剧，按「看到第几集」把之前的都算看过。 */
+    public static synchronized java.util.Set<Integer> watchedEpisodes(String id) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        if (id == null || id.isEmpty()) return out;
+        String raw = seenPrefs().getString(id, null);
+        if (raw == null) {
+            Item it = watched(id);
+            for (int i = 0; it != null && i < it.episodeIndex; i++) out.add(i);
+            return out;
+        }
+        for (String n : raw.split(",")) if (!n.isEmpty()) try { out.add(Integer.parseInt(n)); } catch (NumberFormatException ignored) {}
+        return out;
+    }
+    private static void saveSeen(String id, java.util.Set<Integer> set) {
+        seenPrefs().edit().putString(id, android.text.TextUtils.join(",", new java.util.TreeSet<>(set))).apply();
+    }
+    /** 换集之前先把现有的定下来，免得跳到第 50 集就把前面全算看过。 */
+    private static void seedSeen(String id) {
+        if (!seenPrefs().contains(id)) saveSeen(id, watchedEpisodes(id));
+    }
+    /** 播到 90% 算看过。 */
+    private static void markSeen(String id, int episodeIndex, int position, int duration) {
+        if (id == null || episodeIndex < 0 || duration <= 0 || position < duration * 0.9) return;
+        java.util.Set<Integer> set = watchedEpisodes(id);
+        if (set.add(episodeIndex) || !seenPrefs().contains(id)) saveSeen(id, set);
+    }
+
     public static synchronized void progress(String id,int episodeIndex,int position,int duration){
+        markSeen(id,episodeIndex,position,duration);
         JSONArray rows=arr("history");
         for(int n=rows.length()-1;n>=0;n--){JSONObject row=rows.optJSONObject(n);
             if(row!=null && id.equals(row.optString("id")) && row.optInt("epIdx",-1)==episodeIndex){

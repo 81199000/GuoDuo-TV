@@ -5,6 +5,10 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.view.View;
 
 import ink.pengfei.lvguo.App;
@@ -151,7 +155,7 @@ public class DanmakuView extends View {
         stroke.setTextSize(px);
         stroke.setStrokeWidth(Math.max(2f, px / 9f));
         fill.setFakeBoldText(true);
-        setAlpha(ALPHAS[alphaIndex()] / 100f);
+        setAlpha(restAlpha());
         setVisibility(enabled() ? VISIBLE : GONE);
         clearBmpCache();
         for (Item it : items) {
@@ -160,6 +164,8 @@ public class DanmakuView extends View {
                 it.bmpRef = null;
             }
         }
+        for (SideItem it : sideItems) it.bmp = null;
+        syncSideMode();
         if (!enabled()) clear();
         else if (getHeight() > 0) {
             int maxLanes = lanes();
@@ -176,6 +182,7 @@ public class DanmakuView extends View {
         lastShown.clear();
         recycleList(items);
         recycleList(pending);
+        clearSide();
         clearBmpCache();
         lastFrame = 0;
         invalidate();
@@ -184,12 +191,12 @@ public class DanmakuView extends View {
     public void setPaused(boolean value) {
         paused = value;
         lastFrame = 0;
-        if (!paused && (!items.isEmpty() || !pending.isEmpty())) {
+        if (!paused && (!items.isEmpty() || !pending.isEmpty() || !sideItems.isEmpty() || !sidePending.isEmpty())) {
             postInvalidateOnAnimation();
         }
     }
 
-    public int active() { return items.size(); }
+    public int active() { return items.size() + sideItems.size(); }
 
     @Override
     protected void onDetachedFromWindow() {
@@ -266,6 +273,12 @@ public class DanmakuView extends View {
         final long nowMs = android.os.SystemClock.uptimeMillis();
         final String dedupKey = normalizeForDedup(clean);
         if (!mine && isRecentDuplicate(dedupKey, nowMs)) return false;
+
+        if (syncSideMode()) {
+            boolean queued = addSide(clean, likes, mine);
+            if (queued) markShown(dedupKey, nowMs);
+            return queued;
+        }
 
         Item it = obtainItem();
         it.likes = Math.max(0, likes);
@@ -487,6 +500,10 @@ public class DanmakuView extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
+        if (syncSideMode()) {
+            drawSide(canvas);
+            return;
+        }
         if (items.isEmpty() && pending.isEmpty()) {
             lastFrame = 0;
             return;
@@ -544,5 +561,200 @@ public class DanmakuView extends View {
             canvas.drawText(it.likesText, tx, baselineY, stroke);
             canvas.drawText(it.likesText, tx, baselineY, fill);
         }
+    }
+
+    // ------------------------------------------------------------ 竖屏侧边弹幕
+
+    /** 竖屏视频时弹幕放哪：画面左侧空白 / 右侧空白 / 照旧横飞 */
+    public static final String[] SIDE_LABELS = {"左侧", "右侧", "横飞"};
+    private static final int SIDE_LEFT = 0, SIDE_OFF = 2;
+    private static final int SIDE_MAX_LINES = 2;
+    private static final int SIDE_PENDING_CAP = 8;
+    private static final float SIDE_INTERVAL_MS = 900f, SIDE_LIFE_MS = 14_000f;
+    private static final float SIDE_WAIT_MS = 5_000f, SIDE_FADE_IN_MS = 220f, SIDE_FADE_OUT_MS = 700f;
+
+    private static final class SideItem {
+        String text;
+        long likes;
+        boolean mine;
+        float born;
+        Bitmap bmp;
+    }
+
+    /** 旧的在前、新的在后；画的时候从底部往上排 */
+    private final ArrayList<SideItem> sideItems = new ArrayList<>();
+    private final ArrayList<SideItem> sidePending = new ArrayList<>();
+    /** 画面单侧的空白宽度（像素），由播放页按视频尺寸告知 */
+    private int sideFree;
+    private boolean sideActive;
+    /** 只在播放时走的时钟：暂停期间弹幕不老化 */
+    private float sideClock, sideLastEnter = -SIDE_INTERVAL_MS * 4, sidePush;
+
+    public static int sideIndex() { return clamp(App.prefs().getInt("dm_side", SIDE_LEFT), SIDE_LABELS.length); }
+
+    public void setSideFree(int px) {
+        if (sideFree == px) return;
+        boolean relayout = sideActive;
+        sideFree = px;
+        syncSideMode();
+        if (relayout && sideActive) for (SideItem it : sideItems) it.bmp = null;
+        invalidate();
+    }
+
+    /** 弹幕在左侧空白处：不会压到右侧菜单，菜单出现时不用变淡。 */
+    public boolean clearOfMenu() { return syncSideMode() && sideIndex() == SIDE_LEFT; }
+
+    /** 侧边单独一套字号：比横飞小，一行能多放几个字 */
+    private static final int[] SIDE_SIZES = {14, 17, 21};
+    private static final int SIDE_PAD_X = 10, SIDE_OUTER = 20, SIDE_INNER = 12;
+
+    private float sideTextSize() { return Ui.dp(getContext(), SIDE_SIZES[sizeIndex()]); }
+
+    private int sideTextWidth() { return sideFree - Ui.dp(getContext(), SIDE_OUTER + SIDE_INNER + SIDE_PAD_X * 2); }
+
+    /** 平时的不透明度：侧边和横飞都听设置里的。 */
+    public float restAlpha() { return ALPHAS[alphaIndex()] / 100f; }
+
+    /** 空白放不下约 6 个字时仍走横飞。横飞和侧边互换时清掉另一套留下的弹幕。 */
+    private boolean syncSideMode() {
+        boolean now = sideIndex() != SIDE_OFF && sideTextWidth() >= sideTextSize() * 6f;
+        if (now != sideActive) {
+            sideActive = now;
+            clear();
+        }
+        return now;
+    }
+
+    private void clearSide() {
+        sideItems.clear();
+        sidePending.clear();
+        sidePush = 0f;
+        sideLastEnter = sideClock - SIDE_INTERVAL_MS * 4;
+    }
+
+    /** 太密时排队，队伍满了先丢点赞最少的。 */
+    private boolean addSide(String text, long likes, boolean mine) {
+        SideItem it = new SideItem();
+        it.text = text.replaceAll("\\s+", " ");
+        it.likes = Math.max(0, likes);
+        it.mine = mine;
+        it.born = sideClock;
+        sidePending.add(it);
+        if (sidePending.size() > SIDE_PENDING_CAP) {
+            int worst = 0;
+            for (int i = 1; i < sidePending.size(); i++)
+                if (sideRank(sidePending.get(i)) < sideRank(sidePending.get(worst))) worst = i;
+            SideItem dropped = sidePending.remove(worst);
+            if (dropped == it) return false;
+        }
+        postInvalidateOnAnimation();
+        return true;
+    }
+
+    private static long sideRank(SideItem it) { return it.mine ? Long.MAX_VALUE : it.likes; }
+
+    private void enterNextSide(float speed) {
+        for (Iterator<SideItem> i = sidePending.iterator(); i.hasNext(); ) {
+            SideItem it = i.next();
+            if (!it.mine && sideClock - it.born > SIDE_WAIT_MS) i.remove();
+        }
+        if (sidePending.isEmpty() || sideClock - sideLastEnter < SIDE_INTERVAL_MS / speed) return;
+        int best = 0;
+        for (int i = 1; i < sidePending.size(); i++)
+            if (sideRank(sidePending.get(i)) > sideRank(sidePending.get(best))) best = i;
+        SideItem it = sidePending.remove(best);
+        it.born = sideClock;
+        it.bmp = renderSide(it);
+        sideItems.add(it);
+        sidePush += it.bmp.getHeight() + Ui.dp(getContext(), 7);
+        sideLastEnter = sideClock;
+    }
+
+    private StaticLayout sideLayout(CharSequence text, TextPaint paint) {
+        return StaticLayout.Builder.obtain(text, 0, text.length(), paint, sideTextWidth())
+                .setIncludePad(false).setLineSpacing(0f, 1.08f).build();
+    }
+
+    /** 正文超过两行就缩短，不会把表情代码切成两半。 */
+    private CharSequence sideText(SideItem it, TextPaint paint) {
+        int emoji = Math.round(paint.getTextSize() * 1.15f);
+        String body = it.text;
+        while (true) {
+            boolean cut = body.length() < it.text.length();
+            SpannableStringBuilder s = CommentEmoji.spanned(getContext(), cut ? body + "…" : body, emoji);
+            if (body.isEmpty() || sideLayout(s, paint).getLineCount() <= SIDE_MAX_LINES) return s;
+            int end = body.offsetByCodePoints(body.length(), -1);
+            java.util.regex.Matcher m = CommentEmoji.TOKEN.matcher(body);
+            while (m.find()) if (m.start() < end && end < m.end()) end = m.start();
+            body = body.substring(0, end);
+        }
+    }
+
+    /** 一条弹幕一个气泡，一行两行都能看出是同一条。 */
+    private Bitmap renderSide(SideItem it) {
+        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setTextSize(sideTextSize());
+        paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        paint.setColor(it.mine ? 0xFF7CF29C : 0xFFFFFFFF);
+        StaticLayout layout = sideLayout(sideText(it, paint), paint);
+        float w = 1f;
+        for (int i = 0; i < layout.getLineCount(); i++) w = Math.max(w, layout.getLineWidth(i));
+        int padX = Ui.dp(getContext(), SIDE_PAD_X), padY = Ui.dp(getContext(), 5);
+        Bitmap bmp = Bitmap.createBitmap((int) Math.ceil(w) + padX * 2, layout.getHeight() + padY * 2, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint bubble = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bubble.setColor(it.mine ? 0xE6243D2C : 0xE62C2C30);
+        float r = Ui.dp(getContext(), 11);
+        c.drawRoundRect(0, 0, bmp.getWidth(), bmp.getHeight(), r, r, bubble);
+        c.translate(padX, padY);
+        layout.draw(c);
+        return bmp;
+    }
+
+    /** 新弹幕从底部进来，把旧的往上顶；到顶或停留够久就淡出。没有新弹幕时位置不动。 */
+    private void drawSide(Canvas canvas) {
+        if (sideItems.isEmpty() && sidePending.isEmpty()) {
+            lastFrame = 0;
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        float dt = lastFrame == 0 || paused ? 0 : Math.min(64, now - lastFrame);
+        lastFrame = now;
+        sideClock += dt;
+        float speed = SPEEDS[speedIndex()], life = SIDE_LIFE_MS / speed;
+        if (!paused) enterNextSide(speed);
+        sidePush *= (float) Math.exp(-dt / 90f);
+        if (sidePush < 0.5f) sidePush = 0f;
+
+        float gap = Ui.dp(getContext(), 7), fadeZone = Ui.dp(getContext(), 56);
+        // 上方避开剧名、休息倒计时和时钟，下方避开进度条
+        float topEdge = getHeight() * 0.22f, bottom = getHeight() - Ui.dp(getContext(), 84) + sidePush;
+        float x = sideIndex() == SIDE_LEFT ? Ui.dp(getContext(), SIDE_OUTER) : getWidth() - sideFree + Ui.dp(getContext(), SIDE_INNER);
+        for (int i = sideItems.size() - 1; i >= 0; i--) {
+            SideItem it = sideItems.get(i);
+            if (it.bmp == null) it.bmp = renderSide(it);
+            float y = bottom - it.bmp.getHeight(), age = sideClock - it.born;
+            if (y <= topEdge || age >= life) {
+                sideItems.remove(i);
+                bottom = y - gap;
+                continue;
+            }
+            float a = Math.min(1f, (y - topEdge) / fadeZone);
+            a = Math.min(a, Math.min(1f, age / SIDE_FADE_IN_MS));
+            a = Math.min(a, Math.min(1f, (life - age) / SIDE_FADE_OUT_MS));
+            bmpPaint.setAlpha(Math.round(255 * Math.max(0f, a)));
+            canvas.drawBitmap(it.bmp, x, y, bmpPaint);
+            bottom = y - gap;
+        }
+        bmpPaint.setAlpha(255);
+        if (paused || (sideItems.isEmpty() && sidePending.isEmpty())) return;
+        // 静止时不必满帧重画
+        boolean moving = sidePush > 0f;
+        for (SideItem it : sideItems) {
+            float age = sideClock - it.born;
+            if (age < SIDE_FADE_IN_MS || life - age < SIDE_FADE_OUT_MS + 60) { moving = true; break; }
+        }
+        if (moving) postInvalidateOnAnimation();
+        else postInvalidateDelayed(50);
     }
 }

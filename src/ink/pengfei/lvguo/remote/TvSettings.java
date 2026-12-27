@@ -115,6 +115,7 @@ public final class TvSettings {
                         toggle("home_preview", "首页预告", App.prefs().getBoolean("home_preview", true), "焦点停在一部剧上，大海报直接静音播放")))
                 .put(group("弹幕", null,
                         toggle("dm_on", "弹幕显示", DanmakuView.enabled(), null),
+                        choice("dm_side", "竖屏弹幕", DanmakuView.SIDE_LABELS, DanmakuView.sideIndex(), "竖屏剧的弹幕放在画面旁边的空白处，从下往上冒，不挡画面；选「横飞」和横屏视频一样"),
                         choice("dm_speed", "弹幕速度", DanmakuView.SPEED_LABELS, DanmakuView.speedIndex(), null),
                         choice("dm_size", "弹幕字号", DanmakuView.SIZE_LABELS, DanmakuView.sizeIndex(), null),
                         choice("dm_lines", "显示行数", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), "最多同时显示几行；选「不限」按画面大小自动排"),
@@ -214,6 +215,7 @@ public final class TvSettings {
             case "back_confirm": e.putBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_BACK_CONFIRM, on).apply(); break;
             case "speedlock": if (!live("speedLock", on)) e.putBoolean("speed_lock", on).apply(); break;
             case "dm_on": e.putBoolean("dm_on", on).commit(); PlaybackControl.danmakuChanged(); break;
+            case "dm_side": e.putInt("dm_side", clamp(i, DanmakuView.SIDE_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_speed": e.putInt("dm_speed", clamp(i, DanmakuView.SPEED_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_size": e.putInt("dm_size", clamp(i, DanmakuView.SIZE_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_lines": e.putInt("dm_lines", clamp(i, DanmakuView.LINES.length)).commit(); PlaybackControl.danmakuChanged(); break;

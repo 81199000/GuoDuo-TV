@@ -54,7 +54,14 @@ public class DetailPage extends Page {
     private boolean compactHeader;
     private ImageView mPoster;
     private TextView mTitle, mMeta, mIntro, mActors;
-    private TextView mFavBtn, mLikeBtn, mPlayBtn, mCommentBtn, mReserveBtn, mIntroBtn;
+    private TextView mFavBtn, mLikeBtn, mPlayBtn, mCommentBtn, mReserveBtn, mIntroBtn, mFollowBtn;
+    private HorizontalScrollView mPeopleScroll;
+    private LinearLayout mPeopleRow;
+    private ink.pengfei.lvguo.net.Authors.People mPeople;
+    private String mFollowId = "";
+    /** 从上方往下按时落到的选集 / 范围页签 */
+    private View mDownEntry;
+    private final Runnable followChanged = () -> { if (mFollowBtn != null) ink.pengfei.lvguo.ui.widget.FollowAction.paint(mFollowBtn, mFollowId); };
     private boolean mReserved, mReserveBusy;
     private String mReservedDate = "", mBaseMeta = "";
     private int mReserveQuerySeq;
@@ -211,6 +218,20 @@ public class DetailPage extends Page {
         head.addView(info, Ui.lp(0, -2, 1f));
         col.addView(head, Ui.lp(-1, -2));
 
+        // ---- 作者（右边直接关注）+ 演职员，横排一行；按确定进主页
+        mPeopleScroll = new HorizontalScrollView(ctx);
+        mPeopleScroll.setHorizontalScrollBarEnabled(false);
+        mPeopleScroll.setClipToPadding(false);
+        mPeopleScroll.setPadding(Ui.dp(ctx, 48), 0, Ui.dp(ctx, 48), 0);
+        mPeopleScroll.setVisibility(View.GONE);
+        mPeopleRow = Ui.row(ctx);
+        mPeopleRow.setGravity(Gravity.CENTER_VERTICAL);
+        mPeopleScroll.addView(mPeopleRow);
+        LinearLayout.LayoutParams peopleLp = Ui.lp(-1, -2);
+        peopleLp.topMargin = Ui.dp(ctx, compactHeader ? 8 : 14);
+        col.addView(mPeopleScroll, peopleLp);
+        ink.pengfei.lvguo.net.Follows.listen(followChanged);
+
         mSeasonLabel=Ui.text(ctx,"选择季度",12,Ui.TEXT_3,false);Ui.padding(mSeasonLabel,48,18,48,8);mSeasonLabel.setVisibility(View.GONE);col.addView(mSeasonLabel,Ui.lp(-1,-2));
         mSeasonScroll=new HorizontalScrollView(ctx);
         mSeasonScroll.setHorizontalScrollBarEnabled(false);
@@ -351,6 +372,9 @@ public class DetailPage extends Page {
         mIntro.setText("");
         mIntro.setVisibility(View.VISIBLE);
         mIntroBtn.setVisibility(View.GONE);
+        mPeople = null; mFollowBtn = null; mFollowId = ""; mDownEntry = null;
+        mPeopleRow.removeAllViews();
+        mPeopleScroll.setVisibility(View.GONE);
         mActors.setText("");
         mActors.setVisibility(View.GONE);
         mMeta.setText("");
@@ -481,8 +505,11 @@ public class DetailPage extends Page {
         mTitle.setText(displayTitle());
         renderIntro();
 
+        renderPeople();
+        loadPeople();
+
         // 演员（intro 下方一行，没有则隐藏）
-        if (!compactHeader && !mDetail.actors.isEmpty()) {
+        if (!compactHeader && !mDetail.actors.isEmpty() && (mPeople == null || mPeople.cast.isEmpty())) {
             StringBuilder ab = new StringBuilder("主演：");
             for (int i = 0; i < mDetail.actors.size(); i++) {
                 if (i > 0) ab.append(" / ");
@@ -547,6 +574,109 @@ public class DetailPage extends Page {
     }
 
     // ------------------------------------------------------------ 渲染：降级模式
+
+    /** 往下的焦点：按钮行 → 作者 / 演职员 → 选集 */
+    private void wireDown() {
+        View first = mPeopleScroll.getVisibility() == View.VISIBLE && mPeopleRow.getChildCount() > 0 ? mPeopleRow.getChildAt(0) : mDownEntry;
+        for (View act : new View[]{mPlayBtn, mReserveBtn, mFavBtn, mCommentBtn, mIntroBtn})
+            if (act != null) act.setNextFocusDownId(first == null ? View.NO_ID : first.getId());
+        for (int i = 0; i < mPeopleRow.getChildCount(); i++)
+            mPeopleRow.getChildAt(i).setNextFocusDownId(mDownEntry == null ? View.NO_ID : mDownEntry.getId());
+    }
+
+    private View personChip(String id, String name, String avatar, String role) {
+        LinearLayout chip = Ui.row(ctx);
+        chip.setId(View.generateViewId());
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setFocusable(true);
+        if (android.os.Build.VERSION.SDK_INT >= 26) chip.setDefaultFocusHighlightEnabled(false);   // 系统高亮是方的，会露出四个角
+        chip.setPadding(Ui.dp(ctx, 5), 0, Ui.dp(ctx, 16), 0);
+        ink.pengfei.lvguo.ui.widget.RoundFrame frame = new ink.pengfei.lvguo.ui.widget.RoundFrame(ctx, 17);
+        frame.setBackground(Ui.round(ctx, Ui.SURFACE, 17));
+        ImageView face = new ImageView(ctx);
+        face.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        frame.addView(face, new FrameLayout.LayoutParams(-1, -1));
+        chip.addView(frame, Ui.lp(Ui.dp(ctx, 34), Ui.dp(ctx, 34)));
+        TextView label = Ui.text(ctx, name, 14, Ui.TEXT, false);
+        label.setMaxLines(1); label.setMaxWidth(Ui.dp(ctx, 170)); label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ll = Ui.lp(-2, -2); ll.leftMargin = Ui.dp(ctx, 9);
+        chip.addView(label, ll);
+        TextView sub = Ui.text(ctx, role == null ? "" : role, 12, Ui.TEXT_3, false);
+        sub.setMaxLines(1); sub.setMaxWidth(Ui.dp(ctx, 120)); sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        sub.setVisibility(role == null || role.isEmpty() ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams sl = Ui.lp(-2, -2); sl.leftMargin = Ui.dp(ctx, 7);
+        chip.addView(sub, sl);
+        chip.setBackground(Ui.pill(ctx, Ui.FILL_2));
+        chip.setContentDescription(name + "，进入主页");
+        chip.setOnFocusChangeListener((v, has) -> {
+            v.setBackground(Ui.pill(ctx, has ? Ui.FOCUS_FILL : Ui.FILL_2));
+            label.setTextColor(has ? Ui.ON_FOCUS : Ui.TEXT);
+            sub.setTextColor(has ? Ui.ON_FOCUS : Ui.TEXT_3);
+        });
+        chip.setOnClickListener(v -> host.openAuthor(id, name, avatar));
+        // 图片加载器会丢掉没挂上屏幕的控件，等排好再加载
+        if (avatar != null && !avatar.isEmpty()) chip.post(() -> ImageLoader.load(avatar, face, Ui.dp(ctx, 34), Ui.dp(ctx, 34)));
+        return chip;
+    }
+
+    private void renderPeople() {
+        String id = "", name = "", avatar = "";
+        if (mPeople != null && mPeople.author != null) { id = mPeople.author.id; name = mPeople.author.name; avatar = mPeople.author.avatar; }
+        else if (mDetail != null && !mDetail.authorId.isEmpty()) { id = mDetail.authorId; name = mDetail.authorName; avatar = mDetail.authorAvatar; }
+        int focused = mPeopleRow.indexOfChild(mPeopleRow.getFocusedChild());
+        if (focused >= 0) mPlayBtn.requestFocus();   // 重排前先把焦点放稳
+        mPeopleRow.removeAllViews();
+        mFollowBtn = null; mFollowId = id;
+        int h = Ui.dp(ctx, compactHeader ? 38 : 44);
+        if (!id.isEmpty()) {
+            mPeopleRow.addView(personChip(id, name, avatar, ""), Ui.lp(-2, h));
+            final String fid = id, fname = name;
+            mFollowBtn = Ui.action(ctx, "关注", IconView.PLUS, false);
+            mFollowBtn.setId(View.generateViewId());
+            mFollowBtn.setOnFocusChangeListener((v, has) -> followChanged.run());
+            mFollowBtn.setOnClickListener(v -> ink.pengfei.lvguo.ui.widget.FollowAction.toggle(host, fid, fname));
+            LinearLayout.LayoutParams fl = Ui.lp(-2, h); fl.leftMargin = Ui.dp(ctx, 8);
+            mPeopleRow.addView(mFollowBtn, fl);
+            followChanged.run();
+        }
+        if (mPeople != null) for (ink.pengfei.lvguo.net.Authors.Person p : mPeople.cast) {
+            LinearLayout.LayoutParams cl = Ui.lp(-2, h);
+            if (mPeopleRow.getChildCount() > 0) cl.leftMargin = Ui.dp(ctx, 10);
+            mPeopleRow.addView(personChip(p.id, p.name, p.avatar, p.role), cl);
+        }
+        int n = mPeopleRow.getChildCount();
+        if (n > 0) { View last = mPeopleRow.getChildAt(n - 1); last.setNextFocusRightId(last.getId()); }
+        mPeopleScroll.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
+        if (focused >= 0 && focused < n) mPeopleRow.getChildAt(focused).requestFocus();
+        wireDown();
+    }
+
+    /** 演职员名单 + 作者的真实关注状态（以个人资料接口为准） */
+    private void loadPeople() {
+        final String sid = mSeriesId;
+        final int token = loadGeneration;
+        final ink.pengfei.lvguo.net.Authors.People known = mPeople;
+        final String fallback = mDetail == null ? "" : mDetail.authorId;
+        final int mark = ink.pengfei.lvguo.net.Follows.mark();
+        ink.pengfei.lvguo.App.pool().execute(() -> {
+            ink.pengfei.lvguo.net.Authors.People got = known;
+            if (got == null) try { got = ink.pengfei.lvguo.net.Authors.people(sid); }
+            catch (Exception e) { android.util.Log.w("DetailPage", "people failed: " + e.getMessage()); }
+            final ink.pengfei.lvguo.net.Authors.People people = got;
+            if (known == null && people != null) host.runOnUiThread(() -> {
+                if (token != loadGeneration) return;
+                mPeople = people;
+                if (!people.cast.isEmpty()) mActors.setVisibility(View.GONE);
+                renderPeople();
+            });
+            String author = people != null && people.author != null ? people.author.id : fallback;
+            if (author.isEmpty() || !ink.pengfei.lvguo.net.Session.loggedIn()) return;
+            try {
+                boolean on = ink.pengfei.lvguo.net.Authors.profile(author).followed;
+                host.runOnUiThread(() -> ink.pengfei.lvguo.net.Follows.settle(author, on, mark));
+            } catch (Exception e) { android.util.Log.w("DetailPage", "follow state failed: " + e.getMessage()); }
+        });
+    }
 
     private void renderIntro() {
         String intro=mDetail==null?null:mDetail.intro;
@@ -708,7 +838,7 @@ public class DetailPage extends Page {
         }
         if(!buttons.isEmpty()){TextView last=buttons.get(buttons.size()-1);last.setId(View.generateViewId());last.setNextFocusRightId(last.getId());   // 最后一个范围页签右键停住
             TextView cur0=buttons.get(selected[0]);if(cur0.getId()==View.NO_ID)cur0.setId(View.generateViewId());
-            for(View act:new View[]{mPlayBtn,mFavBtn,mCommentBtn,mIntroBtn})if(act!=null)act.setNextFocusDownId(cur0.getId());}
+            mDownEntry=cur0;wireDown();}
         if(!buttons.isEmpty()){TextView current=buttons.get(selected[0]);paintRangeTab(current,current.hasFocus(),true);ranges.post(()->ranges.smoothScrollTo(current.getLeft(),0));}
         buildEpisodeRange(target,selected[0]);
     }
@@ -720,6 +850,7 @@ public class DetailPage extends Page {
     private void buildEpisodeRange(LinearLayout target,int page){
         target.removeAllViews();episodeEntry=null;
         // 短剧选集比影视长文案更重要：更大的遥控器可点击区域。
+        final java.util.Set<Integer> seen = Store.watchedEpisodes(mSeriesId);
         int btnH = Ui.dp(ctx, 48);
         int gap = Ui.dp(ctx, 10);
 
@@ -742,9 +873,12 @@ public class DetailPage extends Page {
             b.setFocusable(true);
             b.setIncludeFontPadding(false);
             b.setFontFeatureSettings("tnum");
+            final boolean gray = !isContinue && seen.contains(i);   // 看过的集变灰
             Ui.tile(b, false, isContinue, 12);
+            if (gray) b.setTextColor(Ui.TEXT_3);
             b.setOnFocusChangeListener((v, has) -> {
                 Ui.tile((TextView) v, has, isContinue, 12);
+                if (gray && !has) ((TextView) v).setTextColor(Ui.TEXT_3);
             });
             b.setOnClickListener(v -> play(idx));
             b.setId(View.generateViewId());
@@ -756,7 +890,7 @@ public class DetailPage extends Page {
             row.addView(b, blp);
         }
         if (episodeEntry != null && (mRangeHost == null || mRangeHost.getVisibility() != View.VISIBLE))
-            for (View act : new View[]{mPlayBtn, mFavBtn, mCommentBtn, mIntroBtn}) if (act != null) act.setNextFocusDownId(episodeEntry.getId());
+            { mDownEntry = episodeEntry; wireDown(); }
         int remainder = (end-start) % COLS;
         if (row != null && remainder > 0) for (int i = remainder; i < COLS; i++) {
             LinearLayout.LayoutParams blank = Ui.lp(0, 1, 1);

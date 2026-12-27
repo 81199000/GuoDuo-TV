@@ -71,6 +71,8 @@ public final class Repo {
         public String hotTag = "";
         public long playCount;
         public final List<String> actors = new ArrayList<>();
+        /** 作者（出品方）；没有资料时 authorId 为空，界面不显示入口。 */
+        public String authorId = "", authorName = "", authorAvatar = "";
         public final List<Episode> episodes = new ArrayList<>();
 
         public boolean free() {
@@ -172,6 +174,16 @@ public final class Repo {
                 String a = acts.optString(i).trim();
                 if (!a.isEmpty()) d.actors.add(a);
             }
+        }
+        JSONArray cast = o.optJSONArray("cast");
+        for (int i = 0; cast != null && i < cast.length(); i++) {
+            JSONObject m = cast.optJSONObject(i);
+            if (m == null || !m.optString("role").contains("出品")) continue;
+            String uid = m.optString("userId");
+            if (uid.isEmpty() || m.optString("name").isEmpty()) continue;
+            d.actors.remove(m.optString("name"));   // 出品方不算主演
+            d.authorId = uid; d.authorName = m.optString("name"); d.authorAvatar = m.optString("avatar");
+            break;
         }
         JSONArray eps = o.optJSONArray("episodes");
         if (eps != null) {

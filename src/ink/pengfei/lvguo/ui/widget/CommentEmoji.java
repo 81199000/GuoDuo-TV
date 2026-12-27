@@ -87,15 +87,18 @@ public final class CommentEmoji {
         return drawable;
     }
     public static void bind(TextView view,String text){
+        view.setText(spanned(view.getContext(),text,Math.round(view.getTextSize()*1.05f)));
+    }
+    /** 把文字里的表情代码换成图片，返回可直接排版的文字。 */
+    static SpannableStringBuilder spanned(Context context,String text,int size){
         if(text==null)text="";
         SpannableStringBuilder body=new SpannableStringBuilder(text);Matcher matcher=TOKEN.matcher(text);
-        int size=Math.round(view.getTextSize()*1.05f);
         while(matcher.find()){
-            Drawable drawable=drawable(view.getContext(),matcher.group(),size);
+            Drawable drawable=drawable(context,matcher.group(),size);
             if(drawable==null)continue;
             body.setSpan(new CenteredEmojiSpan(drawable),matcher.start(),matcher.end(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        view.setText(body);
+        return body;
     }
     private static final class CenteredEmojiSpan extends ImageSpan {
         CenteredEmojiSpan(Drawable drawable){super(drawable,ImageSpan.ALIGN_BASELINE);}

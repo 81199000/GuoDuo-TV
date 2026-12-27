@@ -164,6 +164,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         super.onWindowFocusChanged(hasFocus);if(hasFocus)applyImmersive();
     }
 
+    /** 离开首页时最近看的那部和集数：回来变了才刷新书架 / 继续观看，没登录时没有云端同步来触发 */
+    private String mLastWatched;
+    private static String lastWatched(){
+        java.util.List<ink.pengfei.lvguo.store.Store.Item> h=ink.pengfei.lvguo.store.Store.history();
+        return h.isEmpty()?"":h.get(0).seriesId+"#"+h.get(0).episodeIndex;
+    }
+
     @Override protected void onResume(){
         super.onResume();
         Ui.enforceLandscape(this);
@@ -176,6 +183,8 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         // 播放器会把全局调色板强制成深色；返回后恢复 App 选定的主题，后续新建的视图才一致。
         Ui.applyTheme(this);
         for (NavItem it : mNavItems) paintNav(it, it.index == navIndex(mCur));
+        if(mLastWatched!=null && !mLastWatched.equals(lastWatched()))ink.pengfei.lvguo.store.Store.notifyChanged();
+        mLastWatched=null;
         // 在后台期间登录失效了：直接回扫码页；否则距上次续期太久就补一次续期
         if(ink.pengfei.lvguo.net.Session.loggedIn()){
             ink.pengfei.lvguo.net.LibrarySync.keepAliveIfStale();
@@ -390,7 +399,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
                 return true;
             });
             box.setOnClickListener(v -> {
-                for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay();
+                for (int guard = 0; guard < 64 && isOverlayOpen(); guard++) closeOverlay();
                 switchTab(idx, false);
                 if (idx == TAB_FEED) focusFeed();
             });
@@ -578,7 +587,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     /** 手机扫码输入：切到搜索页，把手机上的文字同步到搜索框（submit = 执行搜索）。 */
     public void remoteSearchInput(String text, boolean submit) {
         ink.pengfei.lvguo.remote.Pairing.dismiss();
-        if (mCur != TAB_SEARCH) { for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay(); switchTab(TAB_SEARCH, false); }
+        if (mCur != TAB_SEARCH) { for (int guard = 0; guard < 64 && isOverlayOpen(); guard++) closeOverlay(); switchTab(TAB_SEARCH, false); }
         Page p = mPages[TAB_SEARCH];
         if (p instanceof ink.pengfei.lvguo.ui.page.SearchPage) ((ink.pengfei.lvguo.ui.page.SearchPage) p).remoteInput(text, submit);
     }
@@ -605,6 +614,10 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         // 已经开着一个整页（如设置）再打开下一页（如关于）：压栈，返回时回到上一页原来的焦点
         if (isOverlayOpen() && mListPage != null && mListPage.root.getParent() == mOverlay && mListPage != page) {
             mPageStack.add(new Object[]{mListPage, currentFocus()});
+        } else if (isOverlayOpen() && mDetail != null && mDetail.root.getParent() == mOverlay) {
+            // 从详情打开作者主页：整个详情页留在栈里（下一部剧用新的详情页），返回时原样回来
+            mPageStack.add(new Object[]{mDetail, currentFocus(), mListPage, mFocusInList, mDetailOverList});
+            mDetail = null; mFocusInList = null;
         }
         page.attach(this);
         mListPage = page; mDetailOverList = false;
@@ -617,6 +630,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         if (mTopNav != null) mTopNav.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         mContent.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         page.onShow();
+    }
+
+    /** 作者主页。本来就是从这位作者的主页点进详情的，直接退回去，不重复叠一层。 */
+    public void openAuthor(String userId, String name, String avatar) {
+        if (mDetailOverList && mListPage instanceof ink.pengfei.lvguo.ui.page.AuthorPage
+                && userId.equals(((ink.pengfei.lvguo.ui.page.AuthorPage) mListPage).userId())) { closeOverlay(); return; }
+        openList(new ink.pengfei.lvguo.ui.page.AuthorPage(userId, name, avatar));
     }
 
     public void openDetail(ink.pengfei.lvguo.model.Series s) {
@@ -659,11 +679,15 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         }
         if (!mPageStack.isEmpty()) {
             Object[] prev = mPageStack.remove(mPageStack.size() - 1);
-            mListPage = (Page) prev[0];
+            Page shown = (Page) prev[0];
+            if (prev.length > 2) {   // 上一层是详情页
+                mDetail = (DetailPage) shown; mListPage = (Page) prev[2];
+                mFocusInList = (View) prev[3]; mDetailOverList = (Boolean) prev[4];
+            } else mListPage = shown;
             mOverlay.removeAllViews();
-            mOverlay.addView(mListPage.root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            mOverlay.addView(shown.root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             View f = (View) prev[1];
-            if (f != null && f.isAttachedToWindow()) f.requestFocus(); else mListPage.focusFirst();
+            if (f != null && f.isAttachedToWindow()) f.requestFocus(); else shown.focusFirst();
             return;
         }
         mListPage = null;
@@ -708,7 +732,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         }
         int tab = intent.getIntExtra("open_tab", -1);
         if (tab >= 0 && mRoot != null) {
-            for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay();
+            for (int guard = 0; guard < 64 && isOverlayOpen(); guard++) closeOverlay();
             switchTab(tab, false);
             Page page = mPages[tab];
             if (page != null) mRoot.post(page::focusFirst);
@@ -844,7 +868,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     /** 设置：和「关于」一样是单独的整页（覆盖层），返回回到打开它的地方（「我的」里的设置入口）。 */
     private ink.pengfei.lvguo.ui.page.SettingsPage mSettings;
     public void openSettings(){
-        for(int guard=0;guard<8 && isOverlayOpen();guard++)closeOverlay();   // 关掉所有层再打开设置
+        for(int guard=0;guard<64 && isOverlayOpen();guard++)closeOverlay();   // 关掉所有层再打开设置
         switchTab(TAB_MINE,false);
         mSettings=(ink.pengfei.lvguo.ui.page.SettingsPage)mPages[TAB_MINE];
         final ink.pengfei.lvguo.ui.page.SettingsPage sp=mSettings;
@@ -853,7 +877,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
     /** 首页右上角「搜索」：打开搜索页，返回回到首页的搜索按钮。 */
     public void openSearch(){
-        for(int guard=0;guard<8 && isOverlayOpen();guard++)closeOverlay();
+        for(int guard=0;guard<64 && isOverlayOpen();guard++)closeOverlay();
         switchTab(TAB_SEARCH,false);
         final Page sp=mPages[TAB_SEARCH];
         mRoot.post(sp::focusFirst);
@@ -1011,7 +1035,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     }
 
     private void openFromTopNav(int tab) {
-        for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay();
+        for (int guard = 0; guard < 64 && isOverlayOpen(); guard++) closeOverlay();
         if (tab == ACT_PHONE) { ink.pengfei.lvguo.remote.Pairing.show(this); return; }
         if (tab == ACT_SEARCH) { openSearch(); return; }
         if (tab == ACT_SETTINGS) { openSettings(); return; }
@@ -1023,7 +1047,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
     /** 播放器玻璃菜单「返回」/ 播放器里按返回键：回到首页。 */
     @Override protected void playbackGoHome() {
-        for (int guard = 0; guard < 8 && isOverlayOpen(); guard++) closeOverlay();
+        for (int guard = 0; guard < 64 && isOverlayOpen(); guard++) closeOverlay();
         switchTab(TAB_HOME, false);
         Page home = mPages[TAB_HOME];
         if (home != null) mRoot.post(home::focusFirst);
@@ -1048,6 +1072,7 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
     @Override
     protected void onPause() {
         mResumed=false;
+        mLastWatched=lastWatched();
         mainHandler.removeCallbacks(restWatch);
         super.onPause();
         // 离开界面时释放不必要的位图，回来会从磁盘/内存 LRU 重新取

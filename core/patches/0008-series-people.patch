@@ -1,0 +1,120 @@
+diff --git a/core/src/upstream/extended.rs b/core/src/upstream/extended.rs
+index c463839..86a0e5b 100644
+--- a/core/src/upstream/extended.rs
++++ b/core/src/upstream/extended.rs
+@@ -218,6 +218,27 @@ fn normalize_book_brief(row: &Value) -> Option<Value> {
+     }))
+ }
+ 
++/// 「饰 某某」这类小字；上游有时给数组，有时给 JSON 字符串。
++fn celebrity_role_text(tag: &Value) -> String {
++    let raw = &tag["sub_title_list"];
++    let parsed: Value = match raw.as_str() {
++        Some(s) => serde_json::from_str(s).unwrap_or(Value::Null),
++        None => raw.clone(),
++    };
++    parsed
++        .as_array()
++        .and_then(|a| a.iter().map(|x| jstr(&x["text"]).trim().to_string()).find(|t| !t.is_empty()))
++        .unwrap_or_default()
++}
++
++/// relation_type：1 没关系 / 2 已关注 / 3 对方关注了我 / 4 互相关注；没给就是 null。
++fn celebrity_followed(row: &Value) -> Value {
++    match jnum(&row["user_relation"]["relation_type"]) as i64 {
++        0 => Value::Null,
++        t => json!(t == 2 || t == 4),
++    }
++}
++
+ fn normalize_celebrity_user(row: &Value) -> Option<Value> {
+     let base = if row.get("base_info").and_then(Value::as_object).is_some() {
+         &row["base_info"]
+@@ -267,6 +288,9 @@ fn normalize_celebrity_user(row: &Value) -> Option<Value> {
+         "name": name,
+         "actorId": actor_id,
+         "userId": user_id,
++        "followed": celebrity_followed(row),
++        "comic": !matches!(jstr(&row["user_expand"]["comic_celebrity_id"]).trim(), "" | "0"),
++        "roleText": celebrity_role_text(&row["user_tag"]),
+         "encodeUserId": encode_user_id,
+         "avatar": avatar,
+         "description": first_non_empty(&[&base["description"], &base["intro"], &row["description"], &row["intro"]]),
+@@ -887,7 +911,7 @@ impl Content {
+         }))
+     }
+ 
+-    /// 关注/取消关注演员或用户（`POST /reading/ugc/general/follow/v1/`，需登录）。
++    /// 关注/取消关注演员或用户（`POST /novel/commentapi/comment/do_action/v1/`，需登录）。
+     pub async fn user_follow(
+         &self,
+         acct: &Account,
+@@ -900,14 +924,17 @@ impl Content {
+         if uid.is_empty() {
+             return Err("缺少 userId".into());
+         }
++        // 短剧的剧场 / 演员 / 角色走评论域的通用动作接口：object_type 1 = 用户，25 关注 / 26 取消
++        let _ = relative_type;
+         let body = json!({
+-            "user_id": uid,
+-            "action_type": if follow { 1 } else { 0 },
+-            "relative_type": relative_type.unwrap_or(3),
+-            "follow_source": "user_profile",
++            "object_id": uid,
++            "object_type": 1,
++            "action_type": if follow { 25 } else { 26 },
++            "aid": 8662,
++            "business_param": {},
+         });
+         let m = acct
+-            .signed(APP_HOST, "/reading/ugc/general/follow/v1/", &[], Some(&body))
++            .signed(APP_HOST, "/novel/commentapi/comment/do_action/v1/", &[], Some(&body))
+             .await?;
+         check_upstream_code(&m, if follow { "关注失败" } else { "取消关注失败" })?;
+         let viewer = viewer_scope(acct);
+@@ -1648,6 +1675,45 @@ mod tests {
+         assert_eq!(map_celeb["description"], "2000年生");
+     }
+ 
++    #[test]
++    fn celebrity_people_fields() {
++        let row = json!({
++            "base_info": {"user_id": "12", "user_name": "叶川"},
++            "user_expand": {"comic_celebrity_id": "99"},
++            "user_relation": {"relation_type": 2},
++            "user_tag": {"sub_title_list": "[{\"text\":\"主演\"}]"}
++        });
++        let u = normalize_celebrity_user(&row).unwrap();
++        assert_eq!(u["userId"], "12");
++        assert_eq!(u["followed"], true);
++        assert_eq!(u["comic"], true);
++        assert_eq!(u["roleText"], "主演");
++        assert_eq!(celebrity_followed(&json!({"user_relation": {"relation_type": 3}})), json!(false));
++        assert!(celebrity_followed(&json!({})).is_null());
++    }
++
++    #[tokio::test]
++    #[ignore = "requires live upstream network"]
++    async fn live_series_people() {
++        use std::sync::Arc;
++        use crate::config::default_playback_config;
++        use crate::upstream::device::{build_http_client, DeviceStore, UserJar};
++        let dir = std::env::current_dir().unwrap().join("target").join("people-smoke");
++        std::fs::create_dir_all(&dir).unwrap();
++        let http = build_http_client(15);
++        let config = default_playback_config();
++        let devices = Arc::new(DeviceStore::new_with_profile(&dir, http.clone(), config.device_profile.clone()));
++        let acct = Account::new(&dir, http.clone(), devices.clone(), Arc::new(UserJar::new(&dir)));
++        let content = Content::new_with_config(http, devices, config);
++        for sid in ["7719793439889427481", "7707863336376880190"] {
++            let v = content.celebrity_catalog(&acct, "3", Some(sid), 0, Some(30), true).await.expect("people");
++            for u in v["items"].as_array().unwrap() {
++                println!("{sid} {} uid={} role={} / {} comic={} followed={}", u["name"], u["userId"], u["role"], u["roleText"], u["comic"], u["followed"]);
++            }
++        }
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
+     #[test]
+     fn user_works_cursor_tab_and_page_parse() {
+         let token = encode_user_works_cursor("1581562965275456", "next-1", 8, 100);

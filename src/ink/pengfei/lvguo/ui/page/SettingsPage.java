@@ -199,6 +199,8 @@ public class SettingsPage extends Page {
         Section danmaku = new Section("danmaku", "弹幕", IconView.DANMAKU, null);
         danmaku.items.add(new Item("dm_on", "弹幕显示", () -> DanmakuView.enabled() ? "开启" : "关闭", row ->
                 choiceOnOff(row, "弹幕显示", null, DanmakuView.enabled(), on -> App.prefs().edit().putBoolean("dm_on", on).apply())));
+        danmaku.items.add(new Item("dm_side", "竖屏弹幕", () -> DanmakuView.SIDE_LABELS[DanmakuView.sideIndex()], row ->
+                TvDialog.choose(host, "竖屏弹幕", "竖屏剧的弹幕放在画面旁边的空白处，从下往上冒，不挡画面；选「横飞」和横屏视频一样", DanmakuView.SIDE_LABELS, DanmakuView.sideIndex(), row, i -> { App.prefs().edit().putInt("dm_side", i).apply(); refreshRows(); })));
         danmaku.items.add(new Item("dm_speed", "弹幕速度", () -> DanmakuView.SPEED_LABELS[DanmakuView.speedIndex()], row ->
                 TvDialog.choose(host, "弹幕速度", null, DanmakuView.SPEED_LABELS, DanmakuView.speedIndex(), row, i -> { App.prefs().edit().putInt("dm_speed", i).apply(); refreshRows(); })));
         danmaku.items.add(new Item("dm_size", "弹幕字号", () -> DanmakuView.SIZE_LABELS[DanmakuView.sizeIndex()], row ->
@@ -207,10 +209,10 @@ public class SettingsPage extends Page {
                 TvDialog.choose(host, "显示行数", "最多同时显示几行；选「不限」按画面大小自动排", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), row, i -> { App.prefs().edit().putInt("dm_lines", i).apply(); refreshRows(); })));
         danmaku.items.add(new Item("dm_place", "显示位置", () -> DanmakuView.PLACE_LABELS[DanmakuView.placeIndex()], row ->
                 TvDialog.choose(host, "显示位置", "选了行数上限后，这几行放在弹幕区的顶部、中部还是底部", DanmakuView.PLACE_LABELS, DanmakuView.placeIndex(), row, i -> { App.prefs().edit().putInt("dm_place", i).apply(); refreshRows(); })));
-        danmaku.items.add(new Item("dm_alpha", "弹幕透明", () -> DanmakuView.ALPHAS[DanmakuView.alphaIndex()] + "%", row -> {
+        danmaku.items.add(new Item("dm_alpha", "不透明度", () -> DanmakuView.ALPHAS[DanmakuView.alphaIndex()] + "%", row -> {
             String[] a = new String[DanmakuView.ALPHAS.length];
             for (int i = 0; i < a.length; i++) a[i] = DanmakuView.ALPHAS[i] + "%";
-            TvDialog.choose(host, "弹幕透明度", null, a, DanmakuView.alphaIndex(), row, i -> { App.prefs().edit().putInt("dm_alpha", i).apply(); refreshRows(); });
+            TvDialog.choose(host, "弹幕不透明度", null, a, DanmakuView.alphaIndex(), row, i -> { App.prefs().edit().putInt("dm_alpha", i).apply(); refreshRows(); });
         }));
         sections.add(danmaku);
 

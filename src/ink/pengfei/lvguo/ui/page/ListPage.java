@@ -62,16 +62,8 @@ public class ListPage extends Page {
         LinearLayout col = Ui.column(ctx);
         Ui.padding(col, 64, 40, 64, 48);
         col.setClipChildren(false);
-        LinearLayout head = Ui.row(ctx);
-        head.setGravity(Gravity.BOTTOM);
-        head.addView(Ui.text(ctx, title, 28, Ui.TEXT, true));
         count = Ui.text(ctx, "", 15, Ui.TEXT_3, false);
-        LinearLayout.LayoutParams cl = Ui.lp(-2, -2); cl.leftMargin = Ui.dp(ctx, 14); cl.bottomMargin = Ui.dp(ctx, 4);
-        head.addView(count, cl);
-        col.addView(head, Ui.lp(-1, -2));
-        TextView tip = Ui.text(ctx, "按返回键回到上一页", 13, Ui.TEXT_3, false);
-        LinearLayout.LayoutParams tl = Ui.lp(-2, -2); tl.topMargin = Ui.dp(ctx, 6);
-        col.addView(tip, tl);
+        buildHeader(col, count);
         grid = new CardGrid(ctx, Ui.GRID_CARD_W, Ui.GRID_CARD_H, 18);
         grid.setLeftAligned(true);
         grid.setOnPick(host::openDetail);
@@ -91,6 +83,21 @@ public class ListPage extends Page {
         });
         return root;
     }
+
+    /** 列表上方的页头；作者主页换成头像 + 资料 + 关注。 */
+    protected void buildHeader(LinearLayout col, TextView count) {
+        LinearLayout head = Ui.row(ctx);
+        head.setGravity(Gravity.BOTTOM);
+        head.addView(Ui.text(ctx, title, 28, Ui.TEXT, true));
+        LinearLayout.LayoutParams cl = Ui.lp(-2, -2); cl.leftMargin = Ui.dp(ctx, 14); cl.bottomMargin = Ui.dp(ctx, 4);
+        head.addView(count, cl);
+        col.addView(head, Ui.lp(-1, -2));
+        TextView tip = Ui.text(ctx, "按返回键回到上一页", 13, Ui.TEXT_3, false);
+        LinearLayout.LayoutParams tl = Ui.lp(-2, -2); tl.topMargin = Ui.dp(ctx, 6);
+        col.addView(tip, tl);
+    }
+    /** 没有作品可聚焦时，焦点落到页头。 */
+    protected void focusHeader() {}
 
     @Override public void onShow() {
         if (started) return;
@@ -116,11 +123,12 @@ public class ListPage extends Page {
                     count.setText(more ? "" : "共 " + seen.size() + " 部");
                     status.setText(seen.isEmpty() ? "这里还没有内容" : more ? "" : "已经到底了");
                     if (first && grid.count() > 0) grid.focusFirst();
+                    else if (seen.isEmpty() && !more) { grid.finishLoading(); focusHeader(); }
                     // 这一页都是重复的、或者还不够铺满三屏行，就继续往下取（不用等用户滚到底）
                     if (more && (add.isEmpty() || seen.size() < 30)) load();
                 });
             } catch (Exception e) {
-                host.runOnUiThread(() -> { if (token != generation) return; loading = false; grid.finishLoading(); status.setText("加载失败，稍后再试"); });
+                host.runOnUiThread(() -> { if (token != generation) return; loading = false; grid.finishLoading(); status.setText("加载失败，稍后再试"); if (grid.count() == 0) focusHeader(); });
             }
         });
     }
@@ -133,5 +141,5 @@ public class ListPage extends Page {
         if (seen.isEmpty()) { status.setText("这里还没有内容"); host.closeOverlay(); }
     }
 
-    @Override public void focusFirst() { if (grid != null && grid.count() > 0) grid.focusFirst(); }
+    @Override public void focusFirst() { if (grid != null && grid.count() > 0) grid.focusFirst(); else focusHeader(); }
 }

@@ -380,8 +380,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(isEmbeddedPlaybackHost() && !embeddedActive)return;
         if(feedMasked || glassMenu==null)return;
         chromeVisible=true;
-        // 菜单出现时弹幕退到背景，不和顶部剧名叠在一起
-        if(danmaku!=null){danmaku.animate().cancel();danmaku.animate().alpha(.2f).setDuration(180).start();}
+        // 菜单出现时弹幕退到背景，不和顶部剧名叠在一起（在左侧空白处时碰不到，不用退）
+        if(danmaku!=null && !danmaku.clearOfMenu()){danmaku.animate().cancel();danmaku.animate().alpha(.2f).setDuration(180).start();}
         if(feedLayer!=null)feedLayer.setVisibility(View.INVISIBLE);
         top.setVisibility(View.VISIBLE);top.animate().cancel();top.animate().alpha(1).setDuration(160).start();
         refreshMenu();
@@ -407,7 +407,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void hideChrome() {
         chromeVisible=false; ui.removeCallbacks(hideTask);
         if(feedLayer!=null)feedLayer.setVisibility(View.INVISIBLE);
-        if(danmaku!=null){danmaku.animate().cancel();danmaku.animate().alpha(ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS[ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex()]/100f).setDuration(220).start();}
+        if(danmaku!=null){danmaku.animate().cancel();danmaku.animate().alpha(danmaku.restAlpha()).setDuration(220).start();}
         View focused=focusedView();
         if(focused==centerToggle || focused==timeline || controls.contains(focused))root.requestFocus();
         deck.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
@@ -1448,6 +1448,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         float scale=(float)sh/vh;
         int width=Math.round(vw*scale),height=Math.round(vh*scale);
         letterboxed=width<sw-dp(8);
+        // 只有竖屏视频才把弹幕放到两侧空白处
+        if(danmaku!=null)danmaku.setSideFree(vh>vw?Math.max(0,(sw-width)/2):0);
         if(ambient!=null && foreground){ambient.applyLevel();ambient.setLetterboxed(letterboxed);}
         ViewGroup.LayoutParams current=surface.getLayoutParams();
         if(current instanceof FrameLayout.LayoutParams && current.width==width && current.height==height
@@ -2417,6 +2419,14 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             paintRangeTab(tab,tab.hasFocus(),current);}
         refreshEpisodeCells();
     }
+    private java.util.Set<Integer> seenSet=new java.util.HashSet<>();private String seenId;private long seenAt;
+    /** 一屏上百个格子一起画，读一次用一秒 */
+    private java.util.Set<Integer> seenEpisodes(String id){
+        long now=android.os.SystemClock.uptimeMillis();
+        if(id==null)return java.util.Collections.emptySet();
+        if(!id.equals(seenId) || now-seenAt>1000){seenSet=Store.watchedEpisodes(id);seenId=id;seenAt=now;}
+        return seenSet;
+    }
     private void paintEpisode(TextView cell,int position,boolean focus) {
         List<Episode> list=browseEpisodes!=null?browseEpisodes:episodes;
         if(list==null || position<0 || position>=list.size())return;
@@ -2431,6 +2441,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         cell.setText(value);
         cell.setContentDescription("第"+ep.index+"集"+(state.isEmpty()?"":"，"+state));
         playbackTile(cell,focus,current,14);cell.setTextSize(17);
+        if(!focus && !current && seenEpisodes(browseSeriesId).contains(position))cell.setTextColor(0xFF8A8A90);   // 看过的集变灰
     }
     private void refreshEpisodeCells(){
         List<Episode> list=browseEpisodes!=null?browseEpisodes:episodes;
@@ -3614,7 +3625,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 "文字大小\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex()],
                 "显示行数\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex()],
                 "显示位置\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex()],
-                "不透明度\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS[ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex()]+"%"));
+                "不透明度\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS[ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex()]+"%",
+                "竖屏弹幕\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SIDE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.sideIndex()]));
         options("弹幕设置",labels,-1,focus,n->{
             if(n==0)options("弹幕开关",Arrays.asList("开启","关闭"),on?0:1,k->{
                 prefs.edit().putBoolean("dm_on",k==0).apply();
@@ -3624,6 +3636,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             else if(n==2)options("文字大小",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex(),k->{prefs.edit().putInt("dm_size",k).apply();afterDanmakuChange(2);});
             else if(n==3)options("显示行数",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex(),k->{prefs.edit().putInt("dm_lines",k).apply();afterDanmakuChange(3);});
             else if(n==4)options("显示位置",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex(),k->{prefs.edit().putInt("dm_place",k).apply();afterDanmakuChange(4);});
+            else if(n==6)options("竖屏弹幕",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SIDE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.sideIndex(),k->{prefs.edit().putInt("dm_side",k).apply();afterDanmakuChange(6);});
             else{List<String> a=new ArrayList<>();for(int x:ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS)a.add(x+"%");
                 options("不透明度",a,ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex(),k->{prefs.edit().putInt("dm_alpha",k).apply();afterDanmakuChange(5);});}
         });
