@@ -1,28 +1,26 @@
-<p align="center">
-  <img src="docs/assets/guoduo-icon.png" width="128" alt="果多 TV icon">
-</p>
+<p align="center"><img src="docs/assets/guoduo-icon.png" width="112" alt="果多 TV图标"></p>
 
 <h1 align="center">果多 TV</h1>
 
-<p align="center">果多的安卓电视 / 投影仪版：用遥控器在大屏上刷短剧，用手机扫码当遥控器和输入法。开源免费，非官方。</p>
+<p align="center">用遥控器在大屏上看红果短剧，手机扫码就能当遥控器和输入法。<br>开源免费，非官方。</p>
 
-手机上有 [GuoDuo](https://github.com/81199000/GuoDuo)，客厅电视上也想接着看，所以做了 GuoDuo TV。原生安卓实现（纯 Java + Media3 硬件解码），一个安装包通用 32 / 64 位 ARM 与 x86；界面照 GuoDuo 手机版重做（专辑架 / 奈飞式首页两套），遥控器按键全部重新设计过。和手机版配合：手机能一键把它装到电视上，扫码就是遥控器，两边还能互相接着看。
+<p align="center"><a href="https://oneduo.app/tv"><b>下载 APK</b></a> · <a href="#下载安装"><b>怎么装到电视</b></a> · <a href="#使用教程"><b>遥控器按键</b></a></p>
 
-> ⭐ **点个 Star，再关注 [@81199000](https://github.com/81199000)，避免走失。** 官网 **[oneduo.app](https://oneduo.app)** 是长期固定入口，以后仓库再搬家也能从官网找到。
-
-## 同系列项目
-
-- **[音多 YinDuo](https://github.com/81199000/YinDuo)**：音乐本无门户：多平台音乐聚合播放器，Metal 鱼池和歌词落水，iPhone 专用，适配折叠屏。
-- **[DouDuo](https://github.com/81199000/DouDuo)**：第三方抖音客户端，原生 SwiftUI，适配折叠屏内屏 / iPad，推荐、评论、私信、直播都能用。
-- **[GuoDuo](https://github.com/81199000/GuoDuo)**：红果短剧第三方客户端，原生播放，适配折叠屏 / iPad，和 GuoDuo TV 联动。
-- **[GuoDuo 安卓版](https://github.com/81199000/GuoDuo-Android)**：GuoDuo 的安卓手机版，一个安装包适配直板机 / 折叠屏 / 平板，能投到 GuoDuo TV 接着看。
-- **[GuoDuo TV](https://github.com/81199000/GuoDuo-TV)**（本项目）：GuoDuo 的安卓电视 / 投影仪版：遥控器刷剧，手机扫码当遥控器，和手机版互相接着看。
-- **[一键签 OneDuo](https://github.com/81199000/OneDuo)**：Windows / Mac 装机工具，用自己的 Apple ID 免费把上面这些 App 签名装到手机，到期自动续签、有新版自动更新。
-- 官网 **[oneduo.app](https://oneduo.app)**：所有项目的统一下载入口。
+<p align="center"><a href="https://github.com/81199000/GuoDuo-TV/releases"><img src="https://img.shields.io/github/v/release/81199000/GuoDuo-TV?label=%E7%89%88%E6%9C%AC" alt="最新版本"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF-GPL--3.0-blue" alt="许可 GPL-3.0"></a></p>
 
 ![果多 TV 首页](docs/screenshots/guoduo/tv-home.jpg)
 
 ## 功能
+
+- 专辑架首页，停下就在盒面上静音放片段；也能换成大海报首页
+- 红果、西饭、河马片源，推荐、榜单、分类、搜索
+- 竖屏剧两侧环境光，弹幕放在侧边不挡画面
+- 演职员和作者主页，可以关注
+- 手机扫码遥控，手机打字、电视搜索
+- 和手机版果多互相接着看，自动检测更新
+
+<details>
+<summary><b>完整功能列表</b></summary>
 
 **首页**
 - 专辑架（2.0 起默认）：影碟盒一排排左右翻，停下就在盒面上静音放片段；盒面放到哪，按 OK 进去就从那一集那一秒接着播。设置里可切回下面的经典首页。
@@ -36,7 +34,7 @@
 - OK 暂停 / 继续；**按住 OK 2 秒 = 2 倍速**，再按住一次取消。
 - 菜单键呼出右侧玻璃菜单：选集、倍速、弹幕、收藏、返回，5 秒不动自动收起。返回键先收菜单，再按回首页。
 - 竖屏剧两侧**环境光**：黑边处铺一层画面颜色的柔光（关 / 亮 / 中 / 暗）。
-- 弹幕来自剧集真实评论，开关、速度、字号、透明度可调。H.265 硬件解码，最高 1080P。
+- 弹幕来自剧集真实评论，开关、速度、字号、不透明度可调。H.265 硬件解码，最高 1080P。
 
 **手机遥控**（不用装 App，扫码即用）
 - 遥控器面板：方向键（按住连发）、OK（按住 2 秒倍速）、返回、首页、菜单、播放 / 暂停。
@@ -50,6 +48,11 @@
 - **自动检测更新**：有新版弹出更新内容，一键下载安装。
 - 收藏、观看进度和手机红果 App 同步。
 - 久看提醒、整点报时、强制休息时段；深色 / 浅色主题。
+
+</details>
+
+<details>
+<summary><b>更多截图</b></summary>
 
 <table>
   <tr>
@@ -80,34 +83,38 @@
 
 <sub>实机截图（小米电视 1920×1080）。</sub>
 
+</details>
+
 ## 下载安装
 
-支持 **Android 6.0 及以上**的智能电视、电视盒子、投影仪，需要设备支持 H.265（HEVC）硬件解码。三种装法，任选一种：
+支持 **Android 6.0 及以上**的智能电视、电视盒子、投影仪，需要支持 H.265（HEVC）硬件解码。
 
-| | 方式一：手机果多推送（推荐） | 方式二：U 盘 | 方式三：电脑 ADB |
-| --- | --- | --- | --- |
-| 要电脑吗 | 不要 | 不要 | 要 |
-| 怎么装 | 手机自动找到电视推过去 | 电视文件管理里点安装包 | 命令行安装 |
-| 适合 | 家里有 iPhone 装了果多 | 电视有 USB 口 | 开发 / 调试 |
+**最省事**：电视上打开浏览器或「下载器」，输入 `oneduo.app/tv`，下载完点安装。
 
-### 方式一：手机果多推送
+**用手机推过去**：
 
-1. iPhone 上打开 [GuoDuo](https://github.com/81199000/GuoDuo) →「我的 → 设置 → 安装到电视」。
-2. 按提示在电视上打开「ADB 调试」（一般在「设置 → 关于 / 安全」里），手机和电视连同一个 Wi‑Fi。
-3. 手机会自动找到电视，把果多 TV 推过去装好并打开。
+1. 电视上打开「ADB 调试」（一般在「设置 → 关于 / 安全」里），手机和电视连同一个 Wi‑Fi。
+2. 手机上打开 [果多](https://github.com/81199000/GuoDuo) 或 [果多安卓版](https://github.com/81199000/GuoDuo-Android)，在设置里点「安装到电视」。
+3. 手机找到电视后推过去装好。电视弹出「允许调试」时选允许。
 
-### 方式二：U 盘
+<details>
+<summary><b>用 U 盘装</b></summary>
 
 1. 到 [oneduo.app](https://oneduo.app) 下载 `guoduo-tv-<版本>.apk`，拷进 U 盘。
 2. U 盘插电视，用电视自带的「文件管理 / 媒体中心」打开安装包。
 3. 电视提示「安装未知应用 / 未经安全审核」时，选「允许 / 继续安装」。
 
-### 方式三：电脑 ADB
+</details>
+
+<details>
+<summary><b>用电脑 ADB 装</b></summary>
 
 ```sh
 adb connect <电视IP>:5555
 adb install -r guoduo-tv.apk
 ```
+
+</details>
 
 ### 第一次打开：登录
 
@@ -147,7 +154,7 @@ adb install -r guoduo-tv.apk
 | 分组 | 项目 |
 | --- | --- |
 | 播放 | 默认画质（1080P ~ 360P）、环境光（关 / 亮 / 中 / 暗）、首页预告、自动连播、保持倍速 |
-| 弹幕 | 显示、速度、字号、透明度 |
+| 弹幕 | 显示、速度、字号、不透明度 |
 | 提醒 / 休息 | 久看提醒、整点报时、强制休息、休息时段（时段内不能用 App 和手机遥控） |
 | 遥控 | 手机遥控开关、遥控密码、连接手机 |
 | 外观 | 主题（深色 / 浅色 / 跟随时间） |
@@ -165,7 +172,25 @@ adb install -r guoduo-tv.apk
 - **某部剧放不了**：部分集数只有 ByteVC2 编码，电视解不了；或者在红果需要解锁。
 - **小米电视 ADB 老是自己关**：小米系统重启后会关 ADB，要用的时候在「设置 → 安全 / 关于 → ADB 调试」重新打开。
 
-## 构建
+## 同系列项目
+
+| 项目 | 说明 | 平台 |
+| --- | --- | --- |
+| [一键签](https://github.com/81199000/OneDuo) | 把 App 免费装到 iPhone / iPad，到期自动续签 | Windows / Mac |
+| [抖多](https://github.com/81199000/DouDuo) | 第三方抖音客户端 | iPhone / iPad |
+| [抖多 TV](https://github.com/81199000/DouDuo-TV) | 用遥控器刷抖音 | 安卓电视 / 盒子 |
+| [果多](https://github.com/81199000/GuoDuo) | 红果短剧第三方客户端 | iPhone / iPad |
+| [果多安卓版](https://github.com/81199000/GuoDuo-Android) | 红果短剧第三方客户端 | 安卓手机 / 折叠屏 / 平板 |
+| **果多 TV**（本项目） | 用遥控器看红果短剧 | 安卓电视 / 盒子 / 投影仪 |
+| [音多](https://github.com/81199000/YinDuo) | 多平台音乐聚合播放器 | iPhone / Mac |
+| [音多安卓版](https://github.com/81199000/YinDuo-Android) | 多平台音乐聚合播放器，目前需要自己构建 | 安卓手机 / 折叠屏 |
+
+所有安装包都在官网 **[oneduo.app](https://oneduo.app)**，这是长期固定入口。觉得好用，欢迎点个 Star。
+
+## 开发
+
+<details>
+<summary><b>构建</b></summary>
 
 需要 JDK 17 / 21、Android SDK（build-tools **35.0.0** + platforms **android-35**）和 Python 3。不用 Gradle / Android Studio，`build_local.py` 直接调用 aapt2 / javac / d8 / apksigner 出包，一次一两分钟。
 
@@ -194,7 +219,10 @@ adb shell monkey -p me.rrmm.guoduo.tv -c android.intent.category.LEANBACK_LAUNCH
 adb logcat -s TVPlayback HeroPreview TVCompanion   # 播放 / 首页预告 / 手机遥控
 ```
 
-## 目录结构
+</details>
+
+<details>
+<summary><b>目录结构</b></summary>
 
 - `build_local.py`：不用 Gradle 的出包脚本
 - `res/raw/companion.html`：手机遥控网页（电视内置，扫码打开）
@@ -208,9 +236,14 @@ adb logcat -s TVPlayback HeroPreview TVCompanion   # 播放 / 首页预告 / 手
 - `tv-playback-module/`：播放签名模块（Kotlin）
 - `web/`：桌面网页版（Go），沿用上游，没有重做
 
-## 发版
+</details>
+
+<details>
+<summary><b>发版</b></summary>
 
 正式版（用于自动更新的签名包、上传安装包和更新清单）由维护者在本机完成，发版脚本不在开源仓库里。想自己装，按上面「构建」出调试包即可；新版本见 [oneduo.app](https://oneduo.app)。
+
+</details>
 
 ## 免责声明
 
