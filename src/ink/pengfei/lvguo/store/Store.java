@@ -183,6 +183,7 @@ public final class Store {
     public static synchronized void clearAccountData() {
         seenPrefs().edit().clear().apply();
         for (String key : new String[]{"fav", "like", "history", "fav_pending"}) data().remove(key);
+        sHidden = new JSONObject(); saveHidden();
         flush();
         notifyChanged();
     }
@@ -250,6 +251,7 @@ public final class Store {
         for (ink.pengfei.lvguo.net.Account.Entry e : cloud) {
             newestCloud = Math.max(newestCloud, e.time);
             JSONObject before = local.get(e.seriesId);
+            if (before == null && hiddenFromCloud(e.seriesId, e.time)) continue;
             if (before != null && before.optBoolean("pending_sync")) {
                 try {
                     before.put("cloud_seen", true);
@@ -290,6 +292,43 @@ public final class Store {
         trim(out, HISTORY_LIMIT);
         try { data().put("history", out); } catch (Exception ignored) { }
         flush();
+    }
+
+    /**
+     * 本机删过的观看记录（剧 id → 删除时间）：云端没删成或有延迟时会再拉回来，靠它挡掉；删除之后又看了才重新出现。
+     * 单独存一个文件：library.json 会被核心库整份重写，多出来的字段留不住
+     */
+    private static JSONObject sHidden;
+    private static File hiddenFile() { return new File(App.ctx().getFilesDir(), "history_hidden.json"); }
+    private static JSONObject hidden() {
+        if (sHidden != null) return sHidden;
+        try { sHidden = new JSONObject(new String(readAll(hiddenFile()), "UTF-8")); } catch (Throwable t) { sHidden = new JSONObject(); }
+        return sHidden;
+    }
+    private static void saveHidden() {
+        android.util.AtomicFile file = new android.util.AtomicFile(hiddenFile()); java.io.FileOutputStream out = null;
+        try { out = file.startWrite(); out.write(hidden().toString().getBytes("UTF-8")); file.finishWrite(out); }
+        catch (Exception error) { if (out != null) file.failWrite(out); }
+    }
+
+    private static boolean hiddenFromCloud(String seriesId, long cloudTime) {
+        return HistoryConflict.deletedAfterLocal(cloudTime, hidden().optLong(seriesId, 0));
+    }
+
+    private static void hideFromCloud(String seriesId) {
+        try {
+            JSONObject hidden = hidden();
+            hidden.put(seriesId, System.currentTimeMillis());
+            while (hidden.length() > 500) {
+                String oldest = null;
+                for (java.util.Iterator<String> it = hidden.keys(); it.hasNext();) {
+                    String id = it.next();
+                    if (oldest == null || hidden.optLong(id) < hidden.optLong(oldest)) oldest = id;
+                }
+                hidden.remove(oldest);
+            }
+            saveHidden();
+        } catch (Exception ignored) { }
     }
 
     private static boolean sameHistoryEpisode(ink.pengfei.lvguo.net.Account.Entry entry, JSONObject local) {
@@ -387,11 +426,10 @@ public final class Store {
         if ("history".equals(key) && seriesId != null) seenPrefs().edit().remove(seriesId).apply();
         boolean favorite = "fav".equals(key);
         if (favorite && ink.pengfei.lvguo.net.Session.loggedIn()) favoriteIntent(seriesId, false);
-        if ("history".equals(key) && sync != null && ink.pengfei.lvguo.net.Session.loggedIn() && isIn(key, seriesId)) {
-            Item entry = watched(seriesId);
-            if (entry != null) sync.historyDeleted(java.util.Collections.singletonList(entry));
-            return;
-        }
+        // 历史先在本机删掉再通知云端：删除后 watched() 就查不到了，先取出这一条
+        Item historyEntry = "history".equals(key) ? watched(seriesId) : null;
+        // 删历史只是不想在列表里看到，看到哪一集哪一秒还替他记着：再点开这部剧照样接着放
+        if (historyEntry != null) { keepResume(historyEntry); hideFromCloud(seriesId); }
         JSONArray a = arr(key);
         boolean removed = false;
         for (int i = a.length() - 1; i >= 0; i--) {
@@ -402,10 +440,8 @@ public final class Store {
         Sync hook = sync;
         if (hook != null && removed) {
             if ("fav".equals(key)) hook.favorite(seriesId, false);
-            else if ("history".equals(key)) {
-                Item entry = watched(seriesId);
-                if (entry != null) hook.historyDeleted(java.util.Collections.singletonList(entry));
-            }
+            else if ("history".equals(key) && historyEntry != null)
+                hook.historyDeleted(java.util.Collections.singletonList(historyEntry));
         }
     }
 
@@ -515,7 +551,15 @@ public final class Store {
             }
         }
         try {
-            if (keep == null) keep = new JSONObject();
+            if (keep == null) {
+                keep = new JSONObject();
+                // 删过历史又回来看：把留着的续播点接回去（同一集才有意义），留着的那份清掉
+                JSONObject was = takeKept(seriesId);
+                if (was != null) {
+                    keep.put("epIdx", was.optInt("epIdx")); keep.put("ep", was.optInt("ep"));
+                    keep.put("pos", was.optInt("pos")); keep.put("dur", was.optInt("dur"));
+                }
+            }
             keep.put("id", seriesId);
             keep.put("title", title == null ? "" : title);
             String best = bestCover(seriesId, cover);
@@ -565,7 +609,70 @@ public final class Store {
     }
 
     public static synchronized Item watched(String id){
-        for(Item item:history())if(item.seriesId.equals(id))return item;return null;
+        for(Item item:history())if(item.seriesId.equals(id))return item;
+        return keptResume(id);
+    }
+
+    /**
+     * 删掉的历史只留续播点：单独存一个文件（library.json 会被核心库按自己的格式整份重写，多出来的字段留不住），
+     * 不进历史列表、不上云，最多留 200 部
+     */
+    private static JSONObject sKept;
+    private static File keptFile() { return new File(App.ctx().getFilesDir(), "resume_kept.json"); }
+    private static JSONObject kept() {
+        if (sKept != null) return sKept;
+        try { sKept = new JSONObject(new String(readAll(keptFile()), "UTF-8")); } catch (Throwable t) { sKept = new JSONObject(); }
+        return sKept;
+    }
+    private static void saveKept() {
+        android.util.AtomicFile file = new android.util.AtomicFile(keptFile()); java.io.FileOutputStream out = null;
+        try { out = file.startWrite(); out.write(kept().toString().getBytes("UTF-8")); file.finishWrite(out); }
+        catch (Exception error) { if (out != null) file.failWrite(out); }
+    }
+
+    private static void keepResume(Item it) {
+        if (it.seriesId == null || it.seriesId.isEmpty()) return;
+        try {
+            JSONObject kept = kept();
+            JSONObject o = new JSONObject();
+            o.put("title", it.title == null ? "" : it.title);
+            o.put("cover", it.cover == null ? "" : it.cover);
+            o.put("ep", it.lastEpisode); o.put("epIdx", it.episodeIndex);
+            o.put("vid", it.vid == null ? "" : it.vid);
+            o.put("pos", it.positionMs); o.put("dur", it.durationMs); o.put("count", it.episodeCount);
+            o.put("ts", System.currentTimeMillis());
+            kept.put(it.seriesId, o);
+            while (kept.length() > 200) {
+                String oldest = null; long at = Long.MAX_VALUE;
+                for (java.util.Iterator<String> k = kept.keys(); k.hasNext(); ) {
+                    String id = k.next(); JSONObject row = kept.optJSONObject(id); long ts = row == null ? 0 : row.optLong("ts");
+                    if (ts < at) { at = ts; oldest = id; }
+                }
+                if (oldest == null) break;
+                kept.remove(oldest);
+            }
+            saveKept();
+        } catch (Exception ignored) { }
+    }
+
+    /** 重新看这部剧时取回留着的续播点，并从留存里拿掉（之后以历史为准） */
+    private static JSONObject takeKept(String id) {
+        JSONObject o = id == null ? null : kept().optJSONObject(id);
+        if (o != null) { kept().remove(id); saveKept(); }
+        return o;
+    }
+
+    private static Item keptResume(String id) {
+        JSONObject o = id == null ? null : kept().optJSONObject(id);
+        if (o == null) return null;
+        Item it = new Item();
+        it.seriesId = id;
+        it.title = o.optString("title");
+        it.cover = bestCover(id, o.optString("cover"));
+        it.lastEpisode = o.optInt("ep"); it.episodeIndex = o.optInt("epIdx");
+        String vid = o.optString("vid", ""); it.vid = vid.isEmpty() ? null : vid;
+        it.time = o.optLong("ts"); it.positionMs = o.optInt("pos"); it.durationMs = o.optInt("dur"); it.episodeCount = o.optInt("count");
+        return it;
     }
     public static synchronized void setFavorite(String id,String title,String cover,String vid,boolean enabled){
         favorites();

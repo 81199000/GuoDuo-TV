@@ -199,16 +199,20 @@ public class SettingsPage extends Page {
         Section danmaku = new Section("danmaku", "弹幕", IconView.DANMAKU, null);
         danmaku.items.add(new Item("dm_on", "弹幕显示", () -> DanmakuView.enabled() ? "开启" : "关闭", row ->
                 choiceOnOff(row, "弹幕显示", null, DanmakuView.enabled(), on -> App.prefs().edit().putBoolean("dm_on", on).apply())));
-        danmaku.items.add(new Item("dm_side", "竖屏弹幕", () -> DanmakuView.SIDE_LABELS[DanmakuView.sideIndex()], row ->
-                TvDialog.choose(host, "竖屏弹幕", "竖屏剧的弹幕放在画面旁边的空白处，从下往上冒，不挡画面；选「横飞」和横屏视频一样", DanmakuView.SIDE_LABELS, DanmakuView.sideIndex(), row, i -> { App.prefs().edit().putInt("dm_side", i).apply(); refreshRows(); })));
-        danmaku.items.add(new Item("dm_speed", "弹幕速度", () -> DanmakuView.SPEED_LABELS[DanmakuView.speedIndex()], row ->
-                TvDialog.choose(host, "弹幕速度", null, DanmakuView.SPEED_LABELS, DanmakuView.speedIndex(), row, i -> { App.prefs().edit().putInt("dm_speed", i).apply(); refreshRows(); })));
-        danmaku.items.add(new Item("dm_size", "弹幕字号", () -> DanmakuView.SIZE_LABELS[DanmakuView.sizeIndex()], row ->
-                TvDialog.choose(host, "弹幕字号", null, DanmakuView.SIZE_LABELS, DanmakuView.sizeIndex(), row, i -> { App.prefs().edit().putInt("dm_size", i).apply(); refreshRows(); })));
-        danmaku.items.add(new Item("dm_lines", "显示行数", () -> DanmakuView.LINES_LABELS[DanmakuView.linesIndex()], row ->
-                TvDialog.choose(host, "显示行数", "最多同时显示几行；选「不限」按画面大小自动排", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), row, i -> { App.prefs().edit().putInt("dm_lines", i).apply(); refreshRows(); })));
-        danmaku.items.add(new Item("dm_place", "显示位置", () -> DanmakuView.PLACE_LABELS[DanmakuView.placeIndex()], row ->
-                TvDialog.choose(host, "显示位置", "选了行数上限后，这几行放在弹幕区的顶部、中部还是底部", DanmakuView.PLACE_LABELS, DanmakuView.placeIndex(), row, i -> { App.prefs().edit().putInt("dm_place", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_style", "弹幕样式", () -> DanmakuView.STYLE_LABELS[DanmakuView.styleIndex()], row ->
+                TvDialog.choose(host, "弹幕样式", "自动：竖屏剧两侧有空白时用气泡，其余从顶部飘过；另外两种选了就一直用", DanmakuView.STYLE_LABELS, DanmakuView.styleIndex(), row, i -> { App.prefs().edit().putInt("dm_style", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_side", "气泡位置", () -> DanmakuView.SIDE_LABELS[DanmakuView.sideIndex()], row ->
+                TvDialog.choose(host, "气泡位置", "气泡从画面哪一边往上冒", DanmakuView.SIDE_LABELS, DanmakuView.sideIndex(), row, i -> { App.prefs().edit().putInt("dm_side", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_lines_bubble", "气泡条数", () -> DanmakuView.BUBBLE_LINES_LABELS[DanmakuView.bubbleLinesIndex()], row ->
+                TvDialog.choose(host, "气泡条数", "最多同时摞几条；选「自动」按画面高度排", DanmakuView.BUBBLE_LINES_LABELS, DanmakuView.bubbleLinesIndex(), row, i -> { App.prefs().edit().putInt("dm_lines_bubble", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_lines", "飘入行数", () -> DanmakuView.LINES_LABELS[DanmakuView.linesIndex()], row ->
+                TvDialog.choose(host, "飘入行数", "顶部飘入最多同时显示几行；选「不限」按画面大小自动排", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), row, i -> { App.prefs().edit().putInt("dm_lines", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_place", "飘入位置", () -> DanmakuView.PLACE_LABELS[DanmakuView.placeIndex()], row ->
+                TvDialog.choose(host, "飘入位置", "选了行数上限后，飘入的这几行放在弹幕区的顶部、中部还是底部", DanmakuView.PLACE_LABELS, DanmakuView.placeIndex(), row, i -> { App.prefs().edit().putInt("dm_place", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_speed", "飘入速度", () -> DanmakuView.SPEED_LABELS[DanmakuView.speedIndex()], row ->
+                TvDialog.choose(host, "飘入速度", null, DanmakuView.SPEED_LABELS, DanmakuView.speedIndex(), row, i -> { App.prefs().edit().putInt("dm_speed", i).apply(); refreshRows(); })));
+        danmaku.items.add(new Item("dm_size", "文字大小", () -> DanmakuView.SIZE_LABELS[DanmakuView.sizeIndex()], row ->
+                TvDialog.choose(host, "文字大小", null, DanmakuView.SIZE_LABELS, DanmakuView.sizeIndex(), row, i -> { App.prefs().edit().putInt("dm_size", i).apply(); refreshRows(); })));
         danmaku.items.add(new Item("dm_alpha", "不透明度", () -> DanmakuView.ALPHAS[DanmakuView.alphaIndex()] + "%", row -> {
             String[] a = new String[DanmakuView.ALPHAS.length];
             for (int i = 0; i < a.length; i++) a[i] = DanmakuView.ALPHAS[i] + "%";

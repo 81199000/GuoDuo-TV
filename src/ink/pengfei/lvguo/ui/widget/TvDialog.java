@@ -69,7 +69,7 @@ public final class TvDialog {
   LinearLayout panel=Ui.column(host);Ui.padding(panel,24,22,24,18);panel.setBackground(Ui.roundStroke(host,Ui.SURFACE,18,Ui.SEPARATOR,1));
   panel.addView(Ui.text(host,title,21,Ui.TEXT,true),Ui.lp(-1,-2));
   if(hint!=null&&!hint.isEmpty()){TextView h=Ui.text(host,hint,13,Ui.TEXT_3,false);LinearLayout.LayoutParams hl=Ui.lp(-1,-2);hl.topMargin=Ui.dp(host,6);panel.addView(h,hl);}
-  ScrollView scroll=new FocusScrollView(host);scroll.setVerticalScrollBarEnabled(false);LinearLayout list=Ui.column(host);Ui.padding(list,0,14,0,4);scroll.addView(list);
+  ScrollView scroll=new FocusScrollView(host);scroll.setVerticalScrollBarEnabled(false);scroll.setFocusable(false);LinearLayout list=Ui.column(host);Ui.padding(list,0,14,0,4);scroll.addView(list);
   final boolean[] selectedOption={false};
   View focus=null;
   for(int n=0;n<options.length;n++){
@@ -90,7 +90,8 @@ public final class TvDialog {
   d.setOnDismissListener(x->{if(!selectedOption[0]&&returnFocus!=null)returnFocus.post(returnFocus::requestFocus);});
   d.show();
   Window w=d.getWindow();if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setLayout(Math.min(Ui.dp(host,460),host.getResources().getDisplayMetrics().widthPixels-Ui.dp(host,40)),-2);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.55f);}
-  if(focus!=null)focus.requestFocus();
+  // 没排版的行要不到焦点，排好后再要一次，否则第一下按键白按
+  if(focus!=null){final View first=focus;first.requestFocus();panel.post(()->{if(list.findFocus()==null)first.requestFocus();});}
   return d;
  }
 }

@@ -565,9 +565,15 @@ public class DanmakuView extends View {
 
     // ------------------------------------------------------------ 竖屏侧边弹幕
 
-    /** 竖屏视频时弹幕放哪：画面左侧空白 / 右侧空白 / 照旧横飞 */
-    public static final String[] SIDE_LABELS = {"左侧", "右侧", "横飞"};
-    private static final int SIDE_LEFT = 0, SIDE_OFF = 2;
+    /** 弹幕样式：自动 = 竖屏剧两侧有空白时用气泡、其余飘入；另外两种选了就一直用，不看横竖屏（同手机版） */
+    public static final String[] STYLE_LABELS = {"自动", "顶部飘入", "气泡弹幕"};
+    private static final int STYLE_AUTO = 0, STYLE_TOP = 1, STYLE_BUBBLE = 2;
+    /** 气泡靠哪边 */
+    public static final String[] SIDE_LABELS = {"左侧", "右侧"};
+    private static final int SIDE_LEFT = 0;
+    /** 气泡最多同时摞几条：0 = 自动，按高度算 */
+    public static final int[] BUBBLE_LINES = {0, 3, 5, 7};
+    public static final String[] BUBBLE_LINES_LABELS = {"自动", "3 条", "5 条", "7 条"};
     private static final int SIDE_MAX_LINES = 2;
     private static final int SIDE_PENDING_CAP = 8;
     private static final float SIDE_INTERVAL_MS = 900f, SIDE_LIFE_MS = 14_000f;
@@ -589,8 +595,22 @@ public class DanmakuView extends View {
     private boolean sideActive;
     /** 只在播放时走的时钟：暂停期间弹幕不老化 */
     private float sideClock, sideLastEnter = -SIDE_INTERVAL_MS * 4, sidePush;
+    /** 底部被进度条 / 倍速条占掉的高度，气泡平滑让到它上面 */
+    private int sideInset;
+    private float sideLift;
 
-    public static int sideIndex() { return clamp(App.prefs().getInt("dm_side", SIDE_LEFT), SIDE_LABELS.length); }
+    public void setBottomInset(int px) {
+        if (sideInset == px) return;
+        sideInset = px;
+        invalidate();
+    }
+
+    /** 旧版把「横飞」存在 dm_side=2：没选过样式的，按它换算成「顶部飘入」 */
+    public static int styleIndex() {
+        return clamp(App.prefs().getInt("dm_style", App.prefs().getInt("dm_side", SIDE_LEFT) == 2 ? STYLE_TOP : STYLE_AUTO), STYLE_LABELS.length);
+    }
+    public static int bubbleLinesIndex() { return clamp(App.prefs().getInt("dm_lines_bubble", 0), BUBBLE_LINES.length); }
+    public static int sideIndex() { int v = App.prefs().getInt("dm_side", SIDE_LEFT); return v == 1 ? 1 : SIDE_LEFT; }
 
     public void setSideFree(int px) {
         if (sideFree == px) return;
@@ -610,14 +630,29 @@ public class DanmakuView extends View {
 
     private float sideTextSize() { return Ui.dp(getContext(), SIDE_SIZES[sizeIndex()]); }
 
-    private int sideTextWidth() { return sideFree - Ui.dp(getContext(), SIDE_OUTER + SIDE_INNER + SIDE_PAD_X * 2); }
+    private int freeTextWidth() { return sideFree - Ui.dp(getContext(), SIDE_OUTER + SIDE_INNER + SIDE_PAD_X * 2); }
+    /** 画面旁边的空白放得下约 6 个字 */
+    private boolean sideFits() { return freeTextWidth() >= sideTextSize() * 6f; }
+    /** 没有空白时气泡垫在画面上，那一列占屏宽三成半 */
+    private int overlayWidth() { return Math.min(Ui.dp(getContext(), 320), Math.round(getWidth() * 0.36f)); }
+    private int sideTextWidth() {
+        return sideFits() ? freeTextWidth() : Math.max(Math.round(sideTextSize() * 6f), overlayWidth() - Ui.dp(getContext(), SIDE_PAD_X * 2));
+    }
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        if (w != ow) for (SideItem it : sideItems) it.bmp = null;
+    }
+
+    /** 眼下用的是气泡还是飘入（「自动」会随视频变） */
+    public boolean bubbleMode() { return syncSideMode(); }
 
     /** 平时的不透明度：侧边和横飞都听设置里的。 */
     public float restAlpha() { return ALPHAS[alphaIndex()] / 100f; }
 
-    /** 空白放不下约 6 个字时仍走横飞。横飞和侧边互换时清掉另一套留下的弹幕。 */
+    /** 现在是不是用气泡。飘入和气泡互换时清掉另一套留下的弹幕。 */
     private boolean syncSideMode() {
-        boolean now = sideIndex() != SIDE_OFF && sideTextWidth() >= sideTextSize() * 6f;
+        int style = styleIndex();
+        boolean now = style == STYLE_BUBBLE || (style == STYLE_AUTO && sideFits());
         if (now != sideActive) {
             sideActive = now;
             clear();
@@ -703,7 +738,8 @@ public class DanmakuView extends View {
         Bitmap bmp = Bitmap.createBitmap((int) Math.ceil(w) + padX * 2, layout.getHeight() + padY * 2, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         Paint bubble = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bubble.setColor(it.mine ? 0xE6243D2C : 0xE62C2C30);
+        // 垫在黑边上用实底，垫在画面上透一些
+        bubble.setColor(((sideFits() ? 0xE6 : 0x80) << 24) | (it.mine ? 0x243D2C : 0x2C2C30));
         float r = Ui.dp(getContext(), 11);
         c.drawRoundRect(0, 0, bmp.getWidth(), bmp.getHeight(), r, r, bubble);
         c.translate(padX, padY);
@@ -727,14 +763,23 @@ public class DanmakuView extends View {
         if (sidePush < 0.5f) sidePush = 0f;
 
         float gap = Ui.dp(getContext(), 7), fadeZone = Ui.dp(getContext(), 56);
-        // 上方避开剧名、休息倒计时和时钟，下方避开进度条
-        float topEdge = getHeight() * 0.22f, bottom = getHeight() - Ui.dp(getContext(), 84) + sidePush;
-        float x = sideIndex() == SIDE_LEFT ? Ui.dp(getContext(), SIDE_OUTER) : getWidth() - sideFree + Ui.dp(getContext(), SIDE_INNER);
+        // 上方避开剧名、休息倒计时和时钟；新气泡从屏幕底边外冒出来，进度条出现时整摞让到它上面
+        sideLift += (sideInset - sideLift) * 0.25f;   // 暂停时也要让，不跟播放时钟走
+        if (Math.abs(sideInset - sideLift) < 0.5f) sideLift = sideInset;
+        else postInvalidateOnAnimation();
+        float topEdge = getHeight() * 0.22f, bottom = getHeight() - Ui.dp(getContext(), 10) - sideLift + sidePush;
+        float x = sideIndex() == SIDE_LEFT ? Ui.dp(getContext(), SIDE_OUTER) : sideFits() ? getWidth() - sideFree + Ui.dp(getContext(), SIDE_INNER)
+                : getWidth() - Ui.dp(getContext(), SIDE_OUTER) - overlayWidth();
+        // 最多摞几条：自动时，黑边上堆到顶，画面上只用屏高三成
+        float pitch = sideTextSize() * 1.27f + Ui.dp(getContext(), 10) + gap;
+        int cap = BUBBLE_LINES[bubbleLinesIndex()], rank = 0;
+        if (cap == 0) cap = sideFits() ? Integer.MAX_VALUE : Math.max(1, (int) ((getHeight() * 0.3f + gap) / pitch));
         for (int i = sideItems.size() - 1; i >= 0; i--) {
             SideItem it = sideItems.get(i);
             if (it.bmp == null) it.bmp = renderSide(it);
             float y = bottom - it.bmp.getHeight(), age = sideClock - it.born;
-            if (y <= topEdge || age >= life) {
+            boolean over = rank++ >= cap;   // 超出条数的：趁新气泡往上顶这一下淡掉
+            if (y <= topEdge || age >= life || (over && (rank > cap + 1 || sidePush <= 0f))) {
                 sideItems.remove(i);
                 bottom = y - gap;
                 continue;
@@ -742,6 +787,7 @@ public class DanmakuView extends View {
             float a = Math.min(1f, (y - topEdge) / fadeZone);
             a = Math.min(a, Math.min(1f, age / SIDE_FADE_IN_MS));
             a = Math.min(a, Math.min(1f, (life - age) / SIDE_FADE_OUT_MS));
+            if (over) a = Math.min(a, sidePush / pitch);
             bmpPaint.setAlpha(Math.round(255 * Math.max(0f, a)));
             canvas.drawBitmap(it.bmp, x, y, bmpPaint);
             bottom = y - gap;

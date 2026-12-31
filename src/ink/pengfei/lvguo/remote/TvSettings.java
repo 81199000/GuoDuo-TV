@@ -115,11 +115,13 @@ public final class TvSettings {
                         toggle("home_preview", "首页预告", App.prefs().getBoolean("home_preview", true), "焦点停在一部剧上，大海报直接静音播放")))
                 .put(group("弹幕", null,
                         toggle("dm_on", "弹幕显示", DanmakuView.enabled(), null),
-                        choice("dm_side", "竖屏弹幕", DanmakuView.SIDE_LABELS, DanmakuView.sideIndex(), "竖屏剧的弹幕放在画面旁边的空白处，从下往上冒，不挡画面；选「横飞」和横屏视频一样"),
-                        choice("dm_speed", "弹幕速度", DanmakuView.SPEED_LABELS, DanmakuView.speedIndex(), null),
-                        choice("dm_size", "弹幕字号", DanmakuView.SIZE_LABELS, DanmakuView.sizeIndex(), null),
-                        choice("dm_lines", "显示行数", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), "最多同时显示几行；选「不限」按画面大小自动排"),
-                        choice("dm_place", "显示位置", DanmakuView.PLACE_LABELS, DanmakuView.placeIndex(), "选了行数上限后，这几行放在弹幕区的顶部、中部还是底部"),
+                        choice("dm_style", "弹幕样式", DanmakuView.STYLE_LABELS, DanmakuView.styleIndex(), "自动：竖屏剧两侧有空白时用气泡，其余从顶部飘过；另外两种选了就一直用"),
+                        choice("dm_side", "气泡位置", DanmakuView.SIDE_LABELS, DanmakuView.sideIndex(), "气泡从画面哪一边往上冒"),
+                        choice("dm_lines_bubble", "气泡条数", DanmakuView.BUBBLE_LINES_LABELS, DanmakuView.bubbleLinesIndex(), "最多同时摞几条；选「自动」按画面高度排"),
+                        choice("dm_lines", "飘入行数", DanmakuView.LINES_LABELS, DanmakuView.linesIndex(), "顶部飘入最多同时显示几行；选「不限」按画面大小自动排"),
+                        choice("dm_place", "飘入位置", DanmakuView.PLACE_LABELS, DanmakuView.placeIndex(), "选了行数上限后，飘入的这几行放在弹幕区的顶部、中部还是底部"),
+                        choice("dm_speed", "飘入速度", DanmakuView.SPEED_LABELS, DanmakuView.speedIndex(), null),
+                        choice("dm_size", "文字大小", DanmakuView.SIZE_LABELS, DanmakuView.sizeIndex(), null),
                         choice("dm_alpha", "弹幕透明", alphaLabels(), DanmakuView.alphaIndex(), null)))
                 .put(group("护眼", "提醒只在播放时出现；休息时段内无法使用应用与手机遥控。",
                         toggle("care_remind", "久看提醒", WatchCare.remindOn(), "连续观看每满 1 小时提示一次"),
@@ -215,6 +217,8 @@ public final class TvSettings {
             case "back_confirm": e.putBoolean(ink.pengfei.lvguo.PlaybackHostActivity.PREF_BACK_CONFIRM, on).apply(); break;
             case "speedlock": if (!live("speedLock", on)) e.putBoolean("speed_lock", on).apply(); break;
             case "dm_on": e.putBoolean("dm_on", on).commit(); PlaybackControl.danmakuChanged(); break;
+            case "dm_style": e.putInt("dm_style", clamp(i, DanmakuView.STYLE_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
+            case "dm_lines_bubble": e.putInt("dm_lines_bubble", clamp(i, DanmakuView.BUBBLE_LINES.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_side": e.putInt("dm_side", clamp(i, DanmakuView.SIDE_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_speed": e.putInt("dm_speed", clamp(i, DanmakuView.SPEED_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;
             case "dm_size": e.putInt("dm_size", clamp(i, DanmakuView.SIZE_LABELS.length)).commit(); PlaybackControl.danmakuChanged(); break;

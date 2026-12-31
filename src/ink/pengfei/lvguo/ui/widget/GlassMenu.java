@@ -23,8 +23,8 @@ import java.util.List;
  */
 public final class GlassMenu extends LinearLayout {
     public static final long AUTO_HIDE_MS = 5000;
-    /** 竖长条胶囊宽度：图标在上、一行小字在下（参考图样式）。 */
-    public static final int WIDTH_DP = 84;
+    /** 竖长条胶囊宽度：按 26 的图标收窄，刚好放下最长的「本集后停」。 */
+    public static final int WIDTH_DP = 60;
     /** 子面板（倍速 / 弹幕设置…）开着时返回 true：期间不自动收起。 */
     public interface Hold { boolean active(); }
 
@@ -64,7 +64,7 @@ public final class GlassMenu extends LinearLayout {
         super(c);
         setOrientation(VERTICAL);
         setBackground(Ui.liquidGlass(c, WIDTH_DP / 2f));   // 圆角 = 半宽 → 两头全圆的长条胶囊
-        Ui.padding(this, 7, 18, 7, 18);
+        Ui.padding(this, 5, 14, 5, 14);
         setVisibility(GONE);
         setClickable(true);
         setFocusable(false);
@@ -76,14 +76,14 @@ public final class GlassMenu extends LinearLayout {
         Context c = getContext();
         LinearLayout row = Ui.column(c);
         row.setGravity(android.view.Gravity.CENTER);
-        Ui.padding(row, 0, 9, 0, 8);
-        IconView icon = new IconView(c, iconType, 28);
-        row.addView(icon, Ui.lp(dp(28), dp(28)));
+        Ui.padding(row, 0, 5, 0, 5);
+        IconView icon = new IconView(c, iconType, 26);
+        row.addView(icon, Ui.lp(dp(26), dp(26)));
         TextView t = Ui.text(c, text, 12, 0xD9FFFFFF, false);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setGravity(android.view.Gravity.CENTER);
-        LayoutParams tl = Ui.lp(-1, -2); tl.topMargin = dp(5);
+        LayoutParams tl = Ui.lp(-1, -2); tl.topMargin = dp(2);
         row.addView(t, tl);
         TextView s = Ui.text(c, "", 11, 0x99FFFFFF, false);   // 留着兼容旧接口，不显示
         s.setVisibility(GONE);
@@ -93,7 +93,7 @@ public final class GlassMenu extends LinearLayout {
         Item it = new Item(row, icon, t, s, tg, action, text);
         row.setOnClickListener(v -> { selected = idx; paint(); poke(); fire(idx); });
         LayoutParams rl = Ui.lp(-1, -2);
-        if (!items.isEmpty()) rl.topMargin = dp(6);
+        if (!items.isEmpty()) rl.topMargin = dp(2);   // 六项要收在时钟和进度条之间，别再放宽
         addView(row, rl);
         items.add(it);
         paint();
@@ -201,7 +201,7 @@ public final class GlassMenu extends LinearLayout {
         for (int i = 0; i < items.size(); i++) {
             Item it = items.get(i);
             boolean sel = !passive && i == selected;
-            it.row.setBackground(sel ? Ui.round(c, 0xF2F5F5F7, 22) : null);   // 选中：圆角白底
+            it.row.setBackground(sel ? Ui.round(c, 0xF2F5F5F7, 20) : null);   // 选中：圆角白底
             int fg = sel ? 0xFF111113 : it.current ? Ui.ACCENT_TEXT : 0xFFFFFFFF;
             it.icon.setColor(fg);
             it.title.setTextColor(sel ? 0xCC111113 : it.current ? Ui.ACCENT_TEXT : 0xD9FFFFFF);

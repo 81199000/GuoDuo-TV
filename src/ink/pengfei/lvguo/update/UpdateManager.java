@@ -83,7 +83,7 @@ public final class UpdateManager {
             if (checking) { toast(host, "正在检查…"); return; }
             toast(host, "正在检查更新…");
             runCheck(host, true);
-        } catch (Throwable e) { safeToast(host, "检查失败，请稍后重试"); }
+        } catch (Throwable e) { safeToast(host, "连不上 GitHub，稍后重试，或用电脑打开 " + UpdateConfig.WEB); }
     }
 
     /** 启动时清理旧安装包（已安装的版本 / 残留的半成品）。 */
@@ -143,7 +143,7 @@ public final class UpdateManager {
                         if (state == State.READY) { if (manual) install(host); else promptReadyOnce(host); }
                         else if (state == State.AVAILABLE && (manual || shouldPrompt(info))) showFound(host);
                     } else if (manual) {
-                        toast(host, res.ok ? "已是最新版本" : "检查失败，请稍后重试");
+                        toast(host, res.ok ? "已是最新版本" : "连不上 GitHub，稍后重试，或用电脑打开 " + UpdateConfig.WEB);
                     }
                 } catch (Throwable ignored) { }
             });
@@ -243,7 +243,7 @@ public final class UpdateManager {
                         state = State.AVAILABLE;
                         if (pd != null && pd.showing()) {
                             pd.dismiss();
-                            if (!d.isCancelled()) safeToast(host, "下载失败，可在「设置 · 关于」重试");
+                            if (!d.isCancelled()) safeToast(host, "下载失败，可在「设置 · 关于」重试，或用电脑打开 " + UpdateConfig.WEB);
                         }
                     }
                 } catch (Throwable ignored) { }

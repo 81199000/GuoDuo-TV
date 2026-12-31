@@ -1,0 +1,11 @@
+--- a/core/src/upstream/content.rs	2026-12-22 14:24:53
++++ b/core/src/upstream/content.rs	2026-12-22 14:24:53
+@@ -1177,7 +1177,7 @@
+         if let Some(items) = sel["outer_row"]["items"].as_array() {
+             for item in items {
+                 let id = jstr(&item["selector_item_id"]);
+-                if !matches!(id.as_str(), "all" | "human" | "comic_series_rank" | "ai_playlet") {
++                if !matches!(id.as_str(), "all" | "human" | "comic_series_rank" | "ai_playlet" | "series_album") {
+                     continue;
+                 }
+                 out.types.push(CatOption {

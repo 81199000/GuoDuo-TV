@@ -1,8 +1,8 @@
 diff --git a/core/src/upstream/extended.rs b/core/src/upstream/extended.rs
-index c463839..86a0e5b 100644
+index 4b3e867..16c442e 100644
 --- a/core/src/upstream/extended.rs
 +++ b/core/src/upstream/extended.rs
-@@ -218,6 +218,27 @@ fn normalize_book_brief(row: &Value) -> Option<Value> {
+@@ -219,6 +219,27 @@ fn normalize_book_brief(row: &Value) -> Option<Value> {
      }))
  }
  
@@ -30,7 +30,7 @@ index c463839..86a0e5b 100644
  fn normalize_celebrity_user(row: &Value) -> Option<Value> {
      let base = if row.get("base_info").and_then(Value::as_object).is_some() {
          &row["base_info"]
-@@ -267,6 +288,9 @@ fn normalize_celebrity_user(row: &Value) -> Option<Value> {
+@@ -268,6 +289,9 @@ fn normalize_celebrity_user(row: &Value) -> Option<Value> {
          "name": name,
          "actorId": actor_id,
          "userId": user_id,
@@ -40,7 +40,7 @@ index c463839..86a0e5b 100644
          "encodeUserId": encode_user_id,
          "avatar": avatar,
          "description": first_non_empty(&[&base["description"], &base["intro"], &row["description"], &row["intro"]]),
-@@ -887,7 +911,7 @@ impl Content {
+@@ -888,7 +912,7 @@ impl Content {
          }))
      }
  
@@ -49,7 +49,7 @@ index c463839..86a0e5b 100644
      pub async fn user_follow(
          &self,
          acct: &Account,
-@@ -900,14 +924,17 @@ impl Content {
+@@ -901,14 +925,17 @@ impl Content {
          if uid.is_empty() {
              return Err("缺少 userId".into());
          }
@@ -72,7 +72,7 @@ index c463839..86a0e5b 100644
              .await?;
          check_upstream_code(&m, if follow { "关注失败" } else { "取消关注失败" })?;
          let viewer = viewer_scope(acct);
-@@ -1648,6 +1675,45 @@ mod tests {
+@@ -1649,6 +1676,45 @@ mod tests {
          assert_eq!(map_celeb["description"], "2000年生");
      }
  

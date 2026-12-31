@@ -585,38 +585,7 @@ public class DetailPage extends Page {
     }
 
     private View personChip(String id, String name, String avatar, String role) {
-        LinearLayout chip = Ui.row(ctx);
-        chip.setId(View.generateViewId());
-        chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setFocusable(true);
-        if (android.os.Build.VERSION.SDK_INT >= 26) chip.setDefaultFocusHighlightEnabled(false);   // 系统高亮是方的，会露出四个角
-        chip.setPadding(Ui.dp(ctx, 5), 0, Ui.dp(ctx, 16), 0);
-        ink.pengfei.lvguo.ui.widget.RoundFrame frame = new ink.pengfei.lvguo.ui.widget.RoundFrame(ctx, 17);
-        frame.setBackground(Ui.round(ctx, Ui.SURFACE, 17));
-        ImageView face = new ImageView(ctx);
-        face.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        frame.addView(face, new FrameLayout.LayoutParams(-1, -1));
-        chip.addView(frame, Ui.lp(Ui.dp(ctx, 34), Ui.dp(ctx, 34)));
-        TextView label = Ui.text(ctx, name, 14, Ui.TEXT, false);
-        label.setMaxLines(1); label.setMaxWidth(Ui.dp(ctx, 170)); label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams ll = Ui.lp(-2, -2); ll.leftMargin = Ui.dp(ctx, 9);
-        chip.addView(label, ll);
-        TextView sub = Ui.text(ctx, role == null ? "" : role, 12, Ui.TEXT_3, false);
-        sub.setMaxLines(1); sub.setMaxWidth(Ui.dp(ctx, 120)); sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        sub.setVisibility(role == null || role.isEmpty() ? View.GONE : View.VISIBLE);
-        LinearLayout.LayoutParams sl = Ui.lp(-2, -2); sl.leftMargin = Ui.dp(ctx, 7);
-        chip.addView(sub, sl);
-        chip.setBackground(Ui.pill(ctx, Ui.FILL_2));
-        chip.setContentDescription(name + "，进入主页");
-        chip.setOnFocusChangeListener((v, has) -> {
-            v.setBackground(Ui.pill(ctx, has ? Ui.FOCUS_FILL : Ui.FILL_2));
-            label.setTextColor(has ? Ui.ON_FOCUS : Ui.TEXT);
-            sub.setTextColor(has ? Ui.ON_FOCUS : Ui.TEXT_3);
-        });
-        chip.setOnClickListener(v -> host.openAuthor(id, name, avatar));
-        // 图片加载器会丢掉没挂上屏幕的控件，等排好再加载
-        if (avatar != null && !avatar.isEmpty()) chip.post(() -> ImageLoader.load(avatar, face, Ui.dp(ctx, 34), Ui.dp(ctx, 34)));
-        return chip;
+        return ink.pengfei.lvguo.ui.widget.PersonChip.create(ctx, name, avatar, role, () -> host.openAuthor(id, name, avatar));
     }
 
     private void renderPeople() {

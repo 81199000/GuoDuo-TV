@@ -421,7 +421,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     // ------------------------------------------------------------ 果多：玻璃菜单 / 进度条 / 暂停标 / 长按倍速
 
     private ink.pengfei.lvguo.ui.widget.GlassMenu glassMenu;
-    private ink.pengfei.lvguo.ui.widget.GlassMenu.Item menuSpeed,menuQuality,menuDanmaku,menuFavorite;
+    private ink.pengfei.lvguo.ui.widget.GlassMenu.Item menuSpeed,menuQuality,menuDanmaku,menuFavorite,menuSleep;
     private LinearLayout seekBar;
     private TextView seekTime;
     /** 设置「播放时显示时间」：画面右上角常驻当前时间。 */
@@ -494,12 +494,14 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         menuQuality=glassMenu.add(IconView.QUALITY,"画质",this::openQuality);
         menuDanmaku=glassMenu.add(IconView.DANMAKU,"弹幕",this::menuDanmaku);
         menuFavorite=glassMenu.add(IconView.HEART,"收藏",this::toggleFavorite);
+        menuSleep=glassMenu.add(IconView.HISTORY,"定时",this::openSleep);
         // 评论 / 剧评 / 查看详情 / 连播 / 手机遥控 / 切换季 收在「更多」
         glassMenu.setHold(this::overlayOpen);
         glassMenu.setPassiveHome(()->paused && !ended);
         glassMenu.setOnHidden(()->{if(chromeVisible)hideChrome();});
         FrameLayout.LayoutParams mLp=new FrameLayout.LayoutParams(dp(ink.pengfei.lvguo.ui.widget.GlassMenu.WIDTH_DP),-2,Gravity.END|Gravity.CENTER_VERTICAL);
         mLp.rightMargin=dp(16);
+        mLp.topMargin=dp(16);   // 六项之后顶端快碰到右上角的时钟，整条往下让一点
         root.addView(glassMenu,mLp);
     }
     private String speedLabel(float speed){return String.format(Locale.US,"%.2f",speed).replaceAll("0$","")+"x";}
@@ -509,6 +511,15 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         menuQuality.sub(prepared && activeGear!=null?activeGear.shortSide()+"P":prefer==null?"720P":prefer.toUpperCase(Locale.US));
         boolean fav=seriesId!=null && Store.isFavorite(seriesId);
         menuFavorite.title(fav?"已收藏":"收藏").filled(fav).current(fav);
+        refreshSleepLabel();
+    }
+    private String sleepShown;
+    /** 菜单「定时」下面那行字：没定时写「定时」，定了写还剩多久。每秒都会来问，字没变就不动 */
+    private void refreshSleepLabel(){
+        if(menuSleep==null)return;
+        String label=ink.pengfei.lvguo.care.SleepTimer.label();
+        if(label.equals(sleepShown))return;
+        sleepShown=label;menuSleep.sub(label).current(!label.isEmpty());
     }
     private void showSeekBar(){
         if(seekBar==null || isQuickBarOpen())return;   // 倍速/清晰度条开着时不出进度条，两条会叠在一起
@@ -529,8 +540,14 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         }
         refreshMiniBar();
     }
+    /** 底部有进度条或倍速 / 清晰度条时，气泡弹幕往上让。 */
+    private void refreshDanmakuInset(){
+        if(danmaku==null)return;
+        danmaku.setBottomInset(isQuickBarOpen()?dp(120):seekBar!=null && seekBar.getVisibility()==View.VISIBLE?dp(74):0);
+    }
     /** 常驻细进度条：贴在画面最底边的一条细线；胶囊进度条出现时让位，胶囊收起后再显示。 */
     private void refreshMiniBar(){
+        refreshDanmakuInset();
         if(miniBar==null)return;
         boolean show=progressPinned() && prepared && firstFrame && !failed && foreground && !feedMasked
                 && (seekBar==null || seekBar.getVisibility()!=View.VISIBLE);
@@ -596,6 +613,24 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     /** 主界面内嵌播放（推荐）时由 RootActivity 实现。 */
     protected void playbackGoHome(){}
     protected void playbackOpenDetail(String id,String title,String cover){}
+    /** 选集面板里点作者 / 演员：进主页，按返回接着播这一集。 */
+    private void openPerson(String id,String name,String avatar){
+        closeEpisodes(true,false);hideChrome();
+        if(isEmbeddedPlaybackHost()){playbackOpenAuthor(id,name,avatar);return;}
+        android.content.Intent back=new android.content.Intent(this,PlayerActivity.class)
+                .putExtra(EXTRA_SERIES,seriesId).putExtra(EXTRA_TITLE,seriesTitle)
+                .putExtra(EXTRA_COVER,playbackIntent().getStringExtra(EXTRA_COVER)).putExtra(EXTRA_INDEX,index);
+        if(episodes!=null && index>=0 && index<episodes.size())
+            back.putExtra(EXTRA_VID,episodes.get(index).vid).putExtra(EXTRA_EPISODE_NO,episodes.get(index).index);
+        if(!ended)back.putExtra("position_ms",restartPosition());
+        savePlaybackPosition();
+        startActivity(new android.content.Intent(this,ink.pengfei.lvguo.ui.RootActivity.class)
+                .putExtra("open_author",id).putExtra("open_author_name",name).putExtra("open_author_avatar",avatar)
+                .putExtra("open_author_return",back)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+    }
+    protected void playbackOpenAuthor(String id,String name,String avatar){}
 
     private void loadSeries() {
         final String id=seriesId,vid=playbackIntent().getStringExtra(EXTRA_VID);
@@ -911,6 +946,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         final View focusedBefore=focusedView();
         closeEpisodes();
         if(!keepRate){restorePosition=Math.max(0,pendingResumePosition);pendingResumePosition=0;restorePaused=false;}
+        sleepStopped=false;holdScreen(true);
         upNextCancelled=false;hideUpNext();
         ended=false;allFinished=false;buffering=false;bufferedPercent=0;openingReceivedBytes=0;measuredBytes=0;measuredAt=android.os.SystemClock.elapsedRealtime();measuredSource=null;seekPreview=-1;ui.removeCallbacks(commitSeek);lastEpisodeTapKey=KeyEvent.KEYCODE_UNKNOWN;lastVideoSyncRecoveryAt=0;lastMetricsSampleAt=0;lastMetricsDataAt=0;lastMetricsLogAt=0;lastMetricsPosition=0;lastMetricsFrames=-1;lastMetricsDropped=-1;performanceLagEvents=0;
         if(!keepRate && !speedLocked){playbackSpeed=1f;boostRestore=-1f;}keepRate=false;
@@ -1200,7 +1236,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 ink.pengfei.lvguo.media.PlaybackDiagnostics.event("performance_downgrade","from="+activeGear.shortSide()+"P positionMs="+position+" dropped="+dropped+" windowMs="+window+" offsetUs="+offsetUs);
                 android.util.Log.w("TVPlayback","Performance downgrade seq="+sequence+" from="+activeGear.shortSide()+"P position="+position);
                 ink.pengfei.lvguo.media.PlaybackCompatibility.failed();
-                prefer="720p";App.prefs().edit().putString("quality",prefer).apply();
+                // 只压低临时上限，不改用户选的默认画质：封顶期过后换集会自动回到原来的清晰度。
+                playbackCeiling=Math.min(playbackCeiling,720);
                 restartEpisode(position,"解码性能不足，已切换到 720P",0);
             });
         });
@@ -1538,6 +1575,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         return String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60);
     }
     private void togglePause() {
+        holdScreen(true);
+        if(ended && !failed && sleepStopped){resumeAfterSleepStop();return;}
         if(failed || ended) {restorePosition=0;restorePaused=false;playAt(index);return;}
         if(!prepared || player==null){paused=!paused;restorePaused=paused;refreshPauseState();return;}
         try { paused=!paused; if(paused){if(player.isPlaying())player.pause();}else player.start(); }
@@ -1597,6 +1636,14 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         continueAfterEpisodeComplete();
     }
     private void continueAfterEpisodeComplete(){
+        // 定时关闭「看完几集」到数：停在这一集结尾，按确定键再接着放
+        if(ink.pengfei.lvguo.care.SleepTimer.episodeEnded()){
+            android.util.Log.i("TVPlayback","Sleep timer fired at episode end");
+            finishPlayback(false);sleepStopped=true;refreshSleepLabel();
+            readyHint.setText("定时关闭 · 按确定键接着放");
+            sleepStopNotice("定时关闭：已停在本集结尾 · 按确定键接着放");
+            return;
+        }
         if(feedMode){   // 刷剧：没换剧就接着放本剧下一集；整部放完换下一部
             if(episodes!=null && !degraded && index+1<episodes.size()){restorePosition=0;restorePaused=false;playAt(index+1);}
             else feedShow(feedIndex+1,1);
@@ -1729,7 +1776,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         Ui.closeOnBack(dialog);
         LinearLayout panel=Ui.column(this);Ui.padding(panel,20,18,20,16);panel.setBackground(Ui.liquidGlass(this,22));
         panel.addView(text(heading,18,0xFFFFFFFF,true));
-        ScrollView scroll=new ink.pengfei.lvguo.ui.widget.FocusScrollView(this);scroll.setFillViewport(false);LinearLayout list=Ui.column(this);Ui.padding(list,0,16,0,0);scroll.addView(list);panel.addView(scroll,Ui.lp(-1,0,1));
+        ScrollView scroll=new ink.pengfei.lvguo.ui.widget.FocusScrollView(this);scroll.setFocusable(false);scroll.setFillViewport(false);LinearLayout list=Ui.column(this);Ui.padding(list,0,16,0,0);scroll.addView(list);panel.addView(scroll,Ui.lp(-1,0,1));
         // 选项行：左边文字，右边只有「当前选中」才有对勾；不再给每一行放含义不明的箭头图标
         List<View> buttons=new ArrayList<>();
         for(int n=0;n<labels.size();n++){
@@ -1755,7 +1802,11 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             WindowManager.LayoutParams wa=w.getAttributes();wa.gravity=Gravity.END|Gravity.CENTER_VERTICAL;
             wa.x=glassMenu!=null && glassMenu.isShowing()?dp(16+ink.pengfei.lvguo.ui.widget.GlassMenu.WIDTH_DP+12):dp(24);w.setAttributes(wa);
             w.setLayout(Math.min(dp(340),root.getWidth()-dp(48)),Math.min(root.getHeight()-dp(48),dp(76+labels.size()*54)));}
-        if(!buttons.isEmpty())buttons.get(Math.max(0,Math.min(focus,buttons.size()-1))).requestFocus();
+        if(!buttons.isEmpty()){
+            // 排版完再要焦点：没排版的行要不到，焦点会落在列表外框上，第一下按键就白按了
+            final View first=buttons.get(Math.max(0,Math.min(focus,buttons.size()-1)));
+            first.requestFocus();panel.post(()->{if(!first.hasFocus())first.requestFocus();});
+        }
     }
     private static final class QuickChip {
         final String label;final boolean selected,dividerBefore;final Runnable onClick;
@@ -1825,7 +1876,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             v.setNextFocusUpId(v.getId());v.setNextFocusDownId(v.getId());
         }
         quickBar.animate().cancel();
-        if(!alreadyOpen){quickBar.setVisibility(View.VISIBLE);quickBar.setAlpha(0f);quickBar.setTranslationY(dp(20));quickBar.animate().alpha(1f).translationY(0f).setDuration(150).start();}
+        if(!alreadyOpen){quickBar.setVisibility(View.VISIBLE);refreshDanmakuInset();quickBar.setAlpha(0f);quickBar.setTranslationY(dp(20));quickBar.animate().alpha(1f).translationY(0f).setDuration(150).start();}
         else{quickBar.setAlpha(1f);quickBar.setTranslationY(0f);}
         final int targetIdx=Math.max(0,Math.min(focusIndex,views.size()-1));
         quickStripScroll.post(()->{
@@ -1836,7 +1887,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     }
     private void closeQuickBar(boolean restore){
         if(!isQuickBarOpen())return;
-        quickBar.animate().cancel();quickBar.setVisibility(View.GONE);
+        quickBar.animate().cancel();quickBar.setVisibility(View.GONE);refreshDanmakuInset();
         if(restore && !destroyed)restoreChrome(quickBarRestoreChrome,quickBarRestoreFocus);
         if(!destroyed && paused && !ended)showSeekBar();
     }
@@ -1859,21 +1910,82 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         }));
         openQuickStrip("播放倍速",chips,focusOverride>=0?focusOverride:selected);
     }
+    /** 定时关闭：不定时 / 几分钟后 / 看完几集（同手机版），跟倍速一样在底部一条里选 */
+    private void openSleep(){
+        List<QuickChip> chips=new ArrayList<>();int focus=0;
+        final int minutes=ink.pengfei.lvguo.care.SleepTimer.minutes(),count=ink.pengfei.lvguo.care.SleepTimer.episodes();
+        chips.add(new QuickChip("不定时",!ink.pengfei.lvguo.care.SleepTimer.active(),false,()->setSleep(0,0)));
+        for(int n=0;n<ink.pengfei.lvguo.care.SleepTimer.MINUTES.length;n++){
+            final int value=ink.pengfei.lvguo.care.SleepTimer.MINUTES[n];if(value==minutes)focus=chips.size();
+            chips.add(new QuickChip(value+" 分",value==minutes,n==0,()->setSleep(value,0)));
+        }
+        for(int n=0;n<ink.pengfei.lvguo.care.SleepTimer.EPISODES.length;n++){
+            final int value=ink.pengfei.lvguo.care.SleepTimer.EPISODES[n];if(value==count)focus=chips.size();
+            chips.add(new QuickChip(value==1?"看完本集":"看完 "+value+" 集",value==count,n==0,()->setSleep(0,value)));
+        }
+        openQuickStrip(ink.pengfei.lvguo.care.SleepTimer.active()?"定时关闭 · "+ink.pengfei.lvguo.care.SleepTimer.label():"定时关闭",chips,focus);
+    }
+    private void setSleep(int minutes,int count){
+        boolean was=ink.pengfei.lvguo.care.SleepTimer.active();
+        if(minutes>0)ink.pengfei.lvguo.care.SleepTimer.minutes(minutes);else if(count>0)ink.pengfei.lvguo.care.SleepTimer.episodes(count);else ink.pengfei.lvguo.care.SleepTimer.off();
+        android.util.Log.i("TVPlayback","Sleep timer set minutes="+minutes+" episodes="+count);
+        refreshSleepLabel();closeQuickBar(true);
+        if(minutes>0)notice("定时关闭："+minutes+" 分钟后暂停");
+        else if(count>0)notice("定时关闭："+(count==1?"看完本集":"再看完 "+count+" 集")+"就暂停");
+        else if(was)notice("定时关闭已取消");
+    }
+    /** 定时关闭停在一集结尾：按确定键接着放下一集（没有下一集就走平时放完的那套：下一季 / 下一部 / 结束） */
+    private boolean sleepStopped;
+    private void resumeAfterSleepStop(){
+        sleepStopped=false;
+        if(episodes!=null && !degraded && index+1<episodes.size()){restorePosition=0;restorePaused=false;playAt(index+1);}
+        else continueAfterEpisodeComplete();
+    }
+    /** 定时关闭停下时的提示一直留着（菜单几秒后会自己收起，回到电视前得看得出是怎么停的），直到有人按键 */
+    private void sleepStopNotice(String message){
+        hideChrome();   // 顶上的剧名条会被这条提示压住，先收掉；按任意键都能再叫出来
+        notice(message,12*3600_000L);holdScreen(false);
+        // 停住的弹幕会定在提示后面，退到背景
+        if(danmaku!=null){danmaku.animate().cancel();danmaku.animate().alpha(.2f).setDuration(180).start();}
+    }
+    /** 定时关闭停下之后不再让屏幕常亮，电视可以按系统设置自己熄屏；一按键、一恢复播放就改回常亮 */
+    private boolean screenReleased;
+    private void holdScreen(boolean on){
+        if(on!=screenReleased)return;
+        screenReleased=!on;
+        if(on){   // 一动遥控器，「定时关闭」那条提示就收掉，弹幕回到原来的浓度
+            ui.removeCallbacks(noticeHide);noticeHide.run();
+            if(danmaku!=null && !chromeVisible){danmaku.animate().cancel();danmaku.animate().alpha(danmaku.restAlpha()).setDuration(220).start();}
+        }
+        if(on)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        try{if(surface!=null)surface.getHolder().setKeepScreenOn(on);}catch(RuntimeException ignored){}
+        android.util.Log.i("TVPlayback","Keep screen on="+on);
+    }
+    @Override public void onUserInteraction(){super.onUserInteraction();holdScreen(true);}
+    /** 用户手动选了高于临时上限的档位：清掉降级标记，按所选清晰度再试一次；放不动会再次自动降级。 */
+    private void liftCeilingFor(int shortSide){
+        if(shortSide>effectiveCeiling())ink.pengfei.lvguo.media.PlaybackCompatibility.reset();
+    }
     private void openQuality(){
         if(episodes==null)return;final int request=sequence;Episode episode=episodes.get(index);
         ui.removeCallbacks(hideTask);toast("正在读取可用清晰度");
         App.io().execute(()->{try{
             List<Gear> all=gearsFor(episode);TreeMap<Integer,Gear> choices=new TreeMap<>(Collections.reverseOrder());
-            for(Gear gear:VideoDecoderSupport.compatible(all))if(gear.shortSide()>0 && gear.shortSide()<=effectiveCeiling() && !choices.containsKey(gear.shortSide()))choices.put(gear.shortSide(),gear);
+            for(Gear gear:VideoDecoderSupport.compatible(all))if(gear.shortSide()>0 && !choices.containsKey(gear.shortSide()))choices.put(gear.shortSide(),gear);
             List<Gear> gears=new ArrayList<>(choices.values());
             ui.post(()->{if(destroyed || request!=sequence)return;
                 if(gears.isEmpty()){toast("本集清晰度暂未返回，请重试");return;}
                 List<QuickChip> chips=new ArrayList<>();int selected=0;
                 for(int n=0;n<gears.size();n++){
-                    final Gear gear=gears.get(n);boolean cur=Objects.equals(gear.definition,prefer);if(cur)selected=n;
+                    final Gear gear=gears.get(n);boolean cur=Objects.equals(gear.definition,remoteQualityKey());if(cur)selected=n;
                     chips.add(new QuickChip(qualityChipLabel(gear.shortSide()),cur,false,()->{
                         String next=gear.definition;
-                        if(Objects.equals(next,prefer)){closeQuickBar(true);return;}
+                        if(Objects.equals(next,remoteQualityKey())){
+                            if(!Objects.equals(next,prefer)){prefer=next;App.prefs().edit().putString("quality",prefer).apply();}
+                            closeQuickBar(true);return;
+                        }
+                        liftCeilingFor(gear.shortSide());
                         closeQuickBar(false);
                         restorePosition=0;restorePaused=paused;
                         if(prepared && player!=null)try{restorePosition=player.getCurrentPosition();}catch(IllegalStateException ignored){}
@@ -2018,6 +2130,14 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         episodeSheet.addView(episodeDetailBox,dbl);
         renderBrowseDetailHeader();
 
+        // 作者 + 演职员：先占住位置，名单到了再显示，下面的选集不跳
+        episodePeopleScroll=new HorizontalScrollView(this);
+        episodePeopleScroll.setHorizontalScrollBarEnabled(false);episodePeopleScroll.setClipToPadding(false);episodePeopleScroll.setFocusable(false);
+        episodePeopleRow=Ui.row(this);episodePeopleRow.setGravity(Gravity.CENTER_VERTICAL);episodePeopleScroll.addView(episodePeopleRow);
+        LinearLayout.LayoutParams ppl=Ui.lp(-1,dp(40));ppl.topMargin=dp(10);
+        episodeSheet.addView(episodePeopleScroll,ppl);
+        loadEpisodePeople(locate);
+
         // 3. 季切换栏（下方是季，然后是集；切季不打断播放）
         episodeSeasonScroll=new HorizontalScrollView(this);
         episodeSeasonScroll.setHorizontalScrollBarEnabled(false);episodeSeasonScroll.setClipToPadding(false);
@@ -2073,7 +2193,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             if(key==KeyEvent.KEYCODE_DPAD_UP && pos<columns){
                 if(!rangeTabs.isEmpty()){rangeTabs.get(Math.min(episodePage,rangeTabs.size()-1)).requestFocus();return true;}
                 if(!seasonTabViews.isEmpty()){focusCurrentSeasonTab();return true;}
-                locate.requestFocus();return true;
+                focusPeopleOr(locate);return true;
             }
             if(key==KeyEvent.KEYCODE_DPAD_DOWN && pos+columns>=episodeGrid.getCount())return true;
             return false;
@@ -2081,9 +2201,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         View.OnKeyListener headerKeys=(v,key,event)->{
             if(event.getAction()!=KeyEvent.ACTION_DOWN)return false;
             if(key==KeyEvent.KEYCODE_DPAD_DOWN){
-                if(!seasonTabViews.isEmpty()){focusCurrentSeasonTab();return true;}
-                if(!rangeTabs.isEmpty()){rangeTabs.get(Math.min(episodePage,rangeTabs.size()-1)).requestFocus();return true;}
-                episodeGrid.requestFocus();return true;
+                if(keypad==null)focusPeopleOr(null);
+                return true;
             }
             if(key==KeyEvent.KEYCODE_DPAD_UP)return true;
             if(key==KeyEvent.KEYCODE_DPAD_LEFT){locate.requestFocus();return true;}
@@ -2096,7 +2215,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         int drawerWidth=Math.min(dp(470),(int)(root.getWidth()*.48f));
         FrameLayout.LayoutParams panel=new FrameLayout.LayoutParams(drawerWidth,-1,Gravity.RIGHT);
         panel.setMargins(0,dp(24),dp(36),dp(24));
-        episodeOverlay.addView(episodeSheet,panel);episodeOverlay.setVisibility(View.VISIBLE);
+        episodeOverlay.addView(episodeSheet,panel);episodeOverlay.setVisibility(View.VISIBLE);episodeOverlay.bringToFront();   // 时钟和暂停时的进度条会提到最上层，别让它们压住面板
         episodeSheet.setTranslationX(drawerWidth+dp(40));episodeSheet.setAlpha(0f);
         episodeSheet.animate().translationX(0).alpha(1f).setDuration(220)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
@@ -2107,10 +2226,8 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             final String curId=seriesId, album=seriesDetail.relatedAlbumId;
             List<Repo.Season> cached=Repo.cachedSeasonsQuick(curId,album);
             if(cached!=null){
-                List<Repo.Season> playable=new ArrayList<>();
-                for(Repo.Season s:cached)if(s.episodes>0 || curId.equals(s.id))playable.add(s);
-                if(playable.size()>1){
-                    browseSeasons=playable;
+                if(cached.size()>1){
+                    browseSeasons=cached;
                     renderSeasonTabsInDrawer(locate,focusSeasons);
                     renderBrowseDetailHeader();
                 }
@@ -2120,17 +2237,15 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 App.io().execute(()->{
                     try{
                         List<Repo.Season> all=Repo.seasonsQuick(curId,album);
-                        List<Repo.Season> playable=new ArrayList<>();
-                        for(Repo.Season s:all)if(s.episodes>0 || curId.equals(s.id))playable.add(s);
                         ui.post(()->{
                             if(!isEpisodeOpen() || req!=browseSeasonRequest)return;
                             stopSeasonSkeletonAnimator();
-                            if(playable.size()<=1){
+                            if(all.size()<=1){
                                 episodeSeasonTabs.removeAllViews();
                                 episodeSeasonScroll.setVisibility(View.GONE);
                                 return;
                             }
-                            browseSeasons=playable;
+                            browseSeasons=all;
                             renderSeasonTabsInDrawer(locate,focusSeasons);
                             renderBrowseDetailHeader();
                         });
@@ -2145,6 +2260,62 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 });
             }
         }
+    }
+
+    private HorizontalScrollView episodePeopleScroll;
+    private LinearLayout episodePeopleRow;
+    private final java.util.Map<String,ink.pengfei.lvguo.net.Authors.People> peopleSeen=new java.util.HashMap<>();
+    /** 焦点进人物行；没有这一行时，往上去 above，above 为空就往下去季 / 分段 / 选集。 */
+    private void focusPeopleOr(View above){
+        if(episodePeopleScroll!=null && episodePeopleScroll.getVisibility()==View.VISIBLE && episodePeopleRow.getChildCount()>0){episodePeopleRow.getChildAt(0).requestFocus();return;}
+        if(above!=null)above.requestFocus();else focusBelowPeople();
+    }
+    private void focusBelowPeople(){
+        if(!seasonTabViews.isEmpty())focusCurrentSeasonTab();
+        else if(!rangeTabs.isEmpty())rangeTabs.get(Math.min(episodePage,rangeTabs.size()-1)).requestFocus();
+        else episodeGrid.requestFocus();
+    }
+    private void loadEpisodePeople(final View locate){
+        final String id=browseSeriesId;
+        ink.pengfei.lvguo.net.Authors.People known=id==null?null:peopleSeen.get(id);
+        if(id==null || known!=null){renderEpisodePeople(known,locate);return;}
+        episodePeopleRow.removeAllViews();episodePeopleScroll.setVisibility(View.INVISIBLE);
+        final int gen=episodeOverlayGen;
+        App.pool().execute(()->{
+            ink.pengfei.lvguo.net.Authors.People got=null;
+            try{got=ink.pengfei.lvguo.net.Authors.people(id);}
+            catch(Exception e){android.util.Log.w("TVPlayback","people failed: "+e.getMessage());}
+            final ink.pengfei.lvguo.net.Authors.People people=got;
+            ui.post(()->{
+                if(destroyed)return;
+                if(people!=null)peopleSeen.put(id,people);
+                if(gen==episodeOverlayGen && isEpisodeOpen() && id.equals(browseSeriesId))renderEpisodePeople(people,locate);
+            });
+        });
+    }
+    private void renderEpisodePeople(ink.pengfei.lvguo.net.Authors.People people,View locate){
+        episodePeopleRow.removeAllViews();episodePeopleScroll.scrollTo(0,0);
+        Repo.Detail d=browseDetail;
+        if(people!=null && people.author!=null)addEpisodePerson(people.author.id,people.author.name,people.author.avatar,"作者",locate);
+        else if(d!=null && !d.authorId.isEmpty())addEpisodePerson(d.authorId,d.authorName,d.authorAvatar,"作者",locate);
+        if(people!=null)for(ink.pengfei.lvguo.net.Authors.Person p:people.cast)addEpisodePerson(p.id,p.name,p.avatar,p.role,locate);
+        episodePeopleScroll.setVisibility(episodePeopleRow.getChildCount()==0 || keypad!=null?View.GONE:View.VISIBLE);
+    }
+    private void addEpisodePerson(String id,String name,String avatar,String role,View locate){
+        View chip=ink.pengfei.lvguo.ui.widget.PersonChip.create(this,name,avatar,role,()->openPerson(id,name,avatar));
+        chip.setOnKeyListener((v,key,event)->{
+            if(event.getAction()!=KeyEvent.ACTION_DOWN)return false;
+            if(key==KeyEvent.KEYCODE_DPAD_UP){locate.requestFocus();return true;}
+            if(key==KeyEvent.KEYCODE_DPAD_DOWN){focusBelowPeople();return true;}
+            if(key==KeyEvent.KEYCODE_DPAD_LEFT || key==KeyEvent.KEYCODE_DPAD_RIGHT){
+                View next=episodePeopleRow.getChildAt(episodePeopleRow.indexOfChild(v)+(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:1));
+                if(next!=null)next.requestFocus();
+                return true;
+            }
+            return false;
+        });
+        LinearLayout.LayoutParams lp=Ui.lp(-2,dp(40));if(episodePeopleRow.getChildCount()>0)lp.leftMargin=dp(8);
+        episodePeopleRow.addView(chip,lp);
     }
 
     private void showSeasonTabsSkeleton(){
@@ -2217,7 +2388,10 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         for(int i=0;i<browseSeasons.size();i++){
             final int pos=i;
             final Repo.Season s=browseSeasons.get(i);
-            final TextView tab=Ui.action(this,"第 "+s.number+" 季",-1,false);
+            // 还没上线的季标「待上线」，点开弹窗可预约（同详情页）
+            final boolean upcoming=s.episodes<=0 && !s.id.equals(seriesId);
+            final TextView tab=Ui.action(this,"第 "+s.number+" 季"+(upcoming?" · 待上线":""),-1,false);
+            if(upcoming)tab.setAlpha(.72f);
             tab.setCompoundDrawables(null,null,null,null);tab.setCompoundDrawablePadding(0);
             LinearLayout.LayoutParams lp=Ui.lp(-2,dp(36));lp.rightMargin=dp(8);Ui.padding(tab,14,0,14,0);
             episodeSeasonTabs.addView(tab,lp);seasonTabViews.add(tab);
@@ -2227,10 +2401,13 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 paintRangeTab(tab,focus,s.id.equals(browseSeriesId));
                 if(focus)episodeSeasonScroll.smoothScrollTo(Math.max(0,tab.getLeft()-dp(12)),0);
             });
-            tab.setOnClickListener(v->browseSeasonInDrawer(s,locate));
+            tab.setOnClickListener(v->{
+                if(upcoming)ink.pengfei.lvguo.ui.widget.UpcomingSeasonDialog.show(this,s);
+                else browseSeasonInDrawer(s,locate);
+            });
             tab.setOnKeyListener((v,key,event)->{
                 if(event.getAction()!=KeyEvent.ACTION_DOWN)return false;
-                if(key==KeyEvent.KEYCODE_DPAD_UP){locate.requestFocus();return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_UP){focusPeopleOr(locate);return true;}
                 if(key==KeyEvent.KEYCODE_DPAD_DOWN){
                     if(!rangeTabs.isEmpty()){rangeTabs.get(Math.min(episodePage,rangeTabs.size()-1)).requestFocus();return true;}
                     episodeGrid.requestFocus();return true;
@@ -2263,7 +2440,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         if(season==null || season.id.equals(browseSeriesId))return;
         final int req=++browseSeasonRequest;
         browseSeriesId=season.id;
-        paintSeasonTabsInDrawer();
+        paintSeasonTabsInDrawer();browseDetail=null;loadEpisodePeople(locate);
         if(season.id.equals(seriesId) && seriesDetail!=null){
             browseDetail=seriesDetail;browseEpisodes=episodes;
             applyBrowsedSeasonUi(locate,index/100);
@@ -2326,7 +2503,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             tab.setOnKeyListener((v,key,event)->{
                 if(event.getAction()!=0)return false;
                 if(key==KeyEvent.KEYCODE_DPAD_DOWN){selectEpisodePage(target);episodeGrid.requestFocus();episodeGrid.setSelection(sameSeason && target==index/100?index%100:0);return true;}
-                if(key==KeyEvent.KEYCODE_DPAD_UP){if(!seasonTabViews.isEmpty())focusCurrentSeasonTab();else locate.requestFocus();return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_UP){if(!seasonTabViews.isEmpty())focusCurrentSeasonTab();else focusPeopleOr(locate);return true;}
                 if(key==KeyEvent.KEYCODE_DPAD_LEFT && target==0 || key==KeyEvent.KEYCODE_DPAD_RIGHT && target==rangeTabs.size()-1)return true;
                 return false;
             });
@@ -2402,6 +2579,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
                 LinearLayout.LayoutParams kl=Ui.lp(0,dp(56),1);kl.setMargins(dp(5),dp(5),dp(5),dp(5));row.addView(key,kl);if(firstKey==null)firstKey=key;}
             keypad.addView(row,Ui.lp(-1,-2));}
         TextView tip=text("返回键收起键盘",13,0x80FFFFFF,false);LinearLayout.LayoutParams tl=Ui.lp(-2,-2);tl.topMargin=dp(10);keypad.addView(tip,tl);
+        episodePeopleScroll.setVisibility(View.GONE);
         episodeGrid.setVisibility(View.GONE);if(episodeRanges!=null)episodeRanges.setVisibility(View.GONE);
         LinearLayout.LayoutParams kp=Ui.lp(-1,-2);kp.topMargin=dp(14);episodeSheet.addView(keypad,kp);
         if(firstKey!=null)firstKey.requestFocus();
@@ -2409,6 +2587,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private void closeKeypad(){
         if(keypad==null)return;episodeSheet.removeView(keypad);keypad=null;
         List<Episode> list=browseEpisodes!=null?browseEpisodes:episodes;
+        if(episodePeopleRow.getChildCount()>0)episodePeopleScroll.setVisibility(View.VISIBLE);
         episodeGrid.setVisibility(View.VISIBLE);if(episodeRanges!=null)episodeRanges.setVisibility(list!=null && list.size()>100?View.VISIBLE:View.GONE);
         if(jumpBuffer.isEmpty()){episodeGrid.requestFocus();episodeGrid.setSelection((seriesId!=null && seriesId.equals(browseSeriesId))?index%100:0);}
     }
@@ -2484,6 +2663,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         return super.dispatchTouchEvent(event);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
+        holdScreen(true);
         if(isEmbeddedPlaybackHost())return super.dispatchKeyEvent(event);
         return playbackKey(event)||super.dispatchKeyEvent(event);
     }
@@ -2492,6 +2672,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
      * 确定 = 暂停 / 继续，按住 2 秒 = 2 倍速（再按住 2 秒取消）；菜单键 = 呼出 / 收起右侧玻璃菜单；返回 = 先收起浮层，没有浮层就回首页。
      */
     protected final boolean playbackKey(KeyEvent event){
+        holdScreen(true);   // 推荐页的按键不经过 dispatchKeyEvent 那一层，这里也要算「有人回来了」
         int key=event.getKeyCode();
         if(key==KeyEvent.KEYCODE_BACK){
             if(event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0)handleBack();
@@ -2714,6 +2895,19 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
     private final Runnable careTick=new Runnable(){public void run(){
         ui.removeCallbacks(this);
         if(destroyed || isFinishing())return;
+        // 0. 定时关闭到点：正放着就停下；本来就停着就安静地关掉
+        if(ink.pengfei.lvguo.care.SleepTimer.due()){
+            // 本来就停着，或者离开播放页期间早就过点了：安静地关掉，回来不突然停
+            if(paused || ended || failed || ink.pengfei.lvguo.care.SleepTimer.lateMs()>60_000)ink.pengfei.lvguo.care.SleepTimer.off();
+            else if(prepared && player!=null){
+                ink.pengfei.lvguo.care.SleepTimer.off();
+                android.util.Log.i("TVPlayback","Sleep timer fired, pausing");
+                togglePause();savePlaybackPosition();ink.pengfei.lvguo.net.LibrarySync.flushProgress();
+                if(paused){showSeekBar();sleepStopNotice("定时关闭：已暂停 · 按确定键接着放");}
+            }
+            // 正好卡在换集加载中：等下一秒再停
+        }
+        refreshSleepLabel();
         long now=System.currentTimeMillis();
         // 1. 强制休息：预警倒计时（不可跳过、取消或延长），到点停播并进入休息页
         long left=ink.pengfei.lvguo.care.RestMode.msUntilRest();
@@ -2852,7 +3046,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         hideSwitchCover(true);   // 出错就别让过场封面盖住错误页
         hideEpisodeCard();hideUpNext();closeEpisodes();
         chromeVisible=false;ui.removeCallbacks(hideTask);top.setVisibility(View.INVISIBLE);deck.setVisibility(View.INVISIBLE);
-        if(glassMenu!=null)glassMenu.hide();if(seekBar!=null)seekBar.setVisibility(View.GONE);if(pauseBadge!=null)pauseBadge.setVisibility(View.GONE);applyOverlayPrefs();
+        if(glassMenu!=null)glassMenu.hide();if(seekBar!=null)seekBar.setVisibility(View.GONE);refreshDanmakuInset();if(pauseBadge!=null)pauseBadge.setVisibility(View.GONE);applyOverlayPrefs();
         setLoading(false,null);centerToggle.setVisibility(View.INVISIBLE);
         ink.pengfei.lvguo.media.PlaybackDiagnostics.event("error_shown",error.kind+" "+error.detail);
         ink.pengfei.lvguo.remote.PlaybackControl.error(error.title(),error.message());
@@ -3255,7 +3449,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         hideSwitchCover(true);
         ink.pengfei.lvguo.remote.PlaybackControl.detach(this);
         ui.removeCallbacks(hideFeedInfo);ui.removeCallbacks(hideTask);
-        hideChrome();if(seekBar!=null){ui.removeCallbacks(seekBarHide);seekBar.setVisibility(View.GONE);}ui.removeCallbacks(okLong);okTracking=false;
+        hideChrome();if(seekBar!=null){ui.removeCallbacks(seekBarHide);seekBar.setVisibility(View.GONE);}refreshDanmakuInset();ui.removeCallbacks(okLong);okTracking=false;
         if(settingsDialog!=null)settingsDialog.dismiss();if(commentsDialog!=null)commentsDialog.dismiss();
         closeEpisodes();
     }
@@ -3614,32 +3808,34 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             bulletNext++;
         }
     }
-    private void openDanmaku(){openDanmaku(0);}
-    /** 弹幕设置：一级列表显示当前值，进入某项后在二级列表里选，选完回到一级并保持焦点。 */
-    private void openDanmaku(int focus){
+    private void openDanmaku(){openDanmaku("dm_on");}
+    /** 弹幕设置：一级列表显示当前值，进入某项后在二级列表里选，选完回到一级并保持焦点。只列当前样式用得上的项，一屏放完；全部项在设置页。 */
+    private void openDanmaku(String focusKey){
         final android.content.SharedPreferences prefs=App.prefs();
-        boolean on=ink.pengfei.lvguo.ui.widget.DanmakuView.enabled();
-        List<String> labels=new ArrayList<>(Arrays.asList(
-                "弹幕\t"+(on?"开启":"关闭"),
-                "滚动速度\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SPEED_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.speedIndex()],
-                "文字大小\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex()],
-                "显示行数\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex()],
-                "显示位置\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex()],
-                "不透明度\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS[ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex()]+"%",
-                "竖屏弹幕\t"+ink.pengfei.lvguo.ui.widget.DanmakuView.SIDE_LABELS[ink.pengfei.lvguo.ui.widget.DanmakuView.sideIndex()]));
-        options("弹幕设置",labels,-1,focus,n->{
-            if(n==0)options("弹幕开关",Arrays.asList("开启","关闭"),on?0:1,k->{
-                prefs.edit().putBoolean("dm_on",k==0).apply();
-                if(k==0){bulletVid=null;if(episodes!=null)loadDanmaku(sequence,episodes.get(index));}
-                afterDanmakuChange(0);});
-            else if(n==1)options("滚动速度",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SPEED_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.speedIndex(),k->{prefs.edit().putInt("dm_speed",k).apply();afterDanmakuChange(1);});
-            else if(n==2)options("文字大小",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex(),k->{prefs.edit().putInt("dm_size",k).apply();afterDanmakuChange(2);});
-            else if(n==3)options("显示行数",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex(),k->{prefs.edit().putInt("dm_lines",k).apply();afterDanmakuChange(3);});
-            else if(n==4)options("显示位置",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex(),k->{prefs.edit().putInt("dm_place",k).apply();afterDanmakuChange(4);});
-            else if(n==6)options("竖屏弹幕",Arrays.asList(ink.pengfei.lvguo.ui.widget.DanmakuView.SIDE_LABELS),ink.pengfei.lvguo.ui.widget.DanmakuView.sideIndex(),k->{prefs.edit().putInt("dm_side",k).apply();afterDanmakuChange(6);});
-            else{List<String> a=new ArrayList<>();for(int x:ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS)a.add(x+"%");
-                options("不透明度",a,ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex(),k->{prefs.edit().putInt("dm_alpha",k).apply();afterDanmakuChange(5);});}
-        });
+        final boolean on=ink.pengfei.lvguo.ui.widget.DanmakuView.enabled(),bubble=danmaku.bubbleMode();
+        final List<String> labels=new ArrayList<>(),keys=new ArrayList<>();final List<Runnable> opens=new ArrayList<>();
+        labels.add("弹幕\t"+(on?"开启":"关闭"));keys.add("dm_on");
+        opens.add(()->options("弹幕开关",Arrays.asList("开启","关闭"),on?0:1,k->{
+            prefs.edit().putBoolean("dm_on",k==0).apply();
+            if(k==0){bulletVid=null;if(episodes!=null)loadDanmaku(sequence,episodes.get(index));}
+            afterDanmakuChange("dm_on");}));
+        danmakuRow(labels,keys,opens,"dm_style","弹幕样式",ink.pengfei.lvguo.ui.widget.DanmakuView.STYLE_LABELS,ink.pengfei.lvguo.ui.widget.DanmakuView.styleIndex());
+        if(bubble){
+            danmakuRow(labels,keys,opens,"dm_side","气泡位置",ink.pengfei.lvguo.ui.widget.DanmakuView.SIDE_LABELS,ink.pengfei.lvguo.ui.widget.DanmakuView.sideIndex());
+            danmakuRow(labels,keys,opens,"dm_lines_bubble","气泡条数",ink.pengfei.lvguo.ui.widget.DanmakuView.BUBBLE_LINES_LABELS,ink.pengfei.lvguo.ui.widget.DanmakuView.bubbleLinesIndex());
+        }else{
+            danmakuRow(labels,keys,opens,"dm_lines","飘入行数",ink.pengfei.lvguo.ui.widget.DanmakuView.LINES_LABELS,ink.pengfei.lvguo.ui.widget.DanmakuView.linesIndex());
+            danmakuRow(labels,keys,opens,"dm_place","飘入位置",ink.pengfei.lvguo.ui.widget.DanmakuView.PLACE_LABELS,ink.pengfei.lvguo.ui.widget.DanmakuView.placeIndex());
+            danmakuRow(labels,keys,opens,"dm_speed","飘入速度",ink.pengfei.lvguo.ui.widget.DanmakuView.SPEED_LABELS,ink.pengfei.lvguo.ui.widget.DanmakuView.speedIndex());
+        }
+        danmakuRow(labels,keys,opens,"dm_size","文字大小",ink.pengfei.lvguo.ui.widget.DanmakuView.SIZE_LABELS,ink.pengfei.lvguo.ui.widget.DanmakuView.sizeIndex());
+        String[] alphas=new String[ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS.length];for(int i=0;i<alphas.length;i++)alphas[i]=ink.pengfei.lvguo.ui.widget.DanmakuView.ALPHAS[i]+"%";
+        danmakuRow(labels,keys,opens,"dm_alpha","不透明度",alphas,ink.pengfei.lvguo.ui.widget.DanmakuView.alphaIndex());
+        options("弹幕设置",labels,-1,Math.max(0,keys.indexOf(focusKey)),n->opens.get(n).run());
+    }
+    private void danmakuRow(List<String> labels,List<String> keys,List<Runnable> opens,String key,String title,String[] values,int current){
+        labels.add(title+"\t"+values[current]);keys.add(key);
+        opens.add(()->options(title,Arrays.asList(values),current,k->{App.prefs().edit().putInt(key,k).apply();afterDanmakuChange(key);}));
     }
     /** 手机上改了弹幕设置：立即作用到正在播放的画面（不重开菜单）。 */
     public void danmakuSettingsChanged(){
@@ -3647,7 +3843,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             if(ink.pengfei.lvguo.ui.widget.DanmakuView.enabled()){bulletVid=null;if(episodes!=null&&index>=0&&index<episodes.size())loadDanmaku(sequence,episodes.get(index));}
             danmakuButton.setText(ink.pengfei.lvguo.ui.widget.DanmakuView.enabled()?"弹幕":"弹幕关");refreshMenu();});
     }
-    private void afterDanmakuChange(int item){
+    private void afterDanmakuChange(String item){
         danmaku.applySettings();refreshMenu();
         danmakuButton.setText(ink.pengfei.lvguo.ui.widget.DanmakuView.enabled()?"弹幕":"弹幕关");
         openDanmaku(item);
@@ -3660,7 +3856,7 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
         org.json.JSONArray result=new org.json.JSONArray();
         List<Episode> current=episodes;int at=index;if(current==null||at<0||at>=current.size())return result;
         List<Gear> choices;synchronized(qualityChoices){choices=qualityChoices.get(current.get(at).vid);}if(choices==null)return result;
-        try{TreeMap<Integer,String> sizes=new TreeMap<>();for(Gear gear:VideoDecoderSupport.compatible(choices))if(gear.definition!=null&&gear.shortSide()>0&&gear.shortSide()<=effectiveCeiling())sizes.put(gear.shortSide(),gear.definition);for(Map.Entry<Integer,String> entry:sizes.entrySet())result.put(new org.json.JSONObject().put("id",entry.getValue()).put("label",entry.getKey()+"P"));}catch(Exception ignored){}
+        try{TreeMap<Integer,String> sizes=new TreeMap<>();for(Gear gear:VideoDecoderSupport.compatible(choices))if(gear.definition!=null&&gear.shortSide()>0)sizes.put(gear.shortSide(),gear.definition);for(Map.Entry<Integer,String> entry:sizes.entrySet())result.put(new org.json.JSONObject().put("id",entry.getValue()).put("label",entry.getKey()+"P"));}catch(Exception ignored){}
         return result;
     }
     public void remoteSetting(String action,org.json.JSONObject body){
@@ -3672,7 +3868,9 @@ public class PlaybackHostActivity extends Activity implements SurfaceHolder.Call
             if(matched<0f)throw new IllegalArgumentException("不支持的倍速");playbackSpeed=matched;if(speedLocked)App.prefs().edit().putFloat("play_speed",matched).apply();applyPlaybackSpeed(false);return;
         }
         String quality=body.optString("quality");org.json.JSONArray choices=remoteQualities();boolean valid=false;for(int n=0;n<choices.length();n++)if(quality.equals(choices.optJSONObject(n).optString("id")))valid=true;
-        if(!valid)throw new IllegalArgumentException("此清晰度暂不可用");if(Objects.equals(quality,prefer))return;
+        if(!valid)throw new IllegalArgumentException("此清晰度暂不可用");
+        if(Objects.equals(quality,remoteQualityKey())){if(!Objects.equals(quality,prefer)){prefer=quality;App.prefs().edit().putString("quality",prefer).apply();}return;}
+        for(int n=0;n<choices.length();n++)if(quality.equals(choices.optJSONObject(n).optString("id")))try{liftCeilingFor(Integer.parseInt(choices.optJSONObject(n).optString("label").replace("P","")));}catch(NumberFormatException ignored){}
         restorePosition=0;restorePaused=paused;if(prepared&&player!=null)restorePosition=player.getCurrentPosition();prefer=quality;App.prefs().edit().putString("quality",prefer).apply();keepRate=true;playAt(index);
     }
     private void setAutoNext(boolean enabled){

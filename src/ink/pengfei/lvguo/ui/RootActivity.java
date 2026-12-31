@@ -162,6 +162,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);if(hasFocus)applyImmersive();
+        if(hasFocus)checkReservations();   // 回到首页、或别的弹窗刚关掉
+    }
+
+    /** 预约的剧上线提醒；正在刷推荐、开着详情或有别的弹窗时先不打扰。 */
+    private void checkReservations(){
+        if(mRoot==null || ink.pengfei.lvguo.care.RestMode.isResting())return;
+        ink.pengfei.lvguo.ui.widget.ReservationAlert.check(this,()->mResumed && hasWindowFocus() && mCur!=TAB_FEED && !isOverlayOpen() && !ink.pengfei.lvguo.care.RestMode.isResting());
     }
 
     /** 离开首页时最近看的那部和集数：回来变了才刷新书架 / 继续观看，没登录时没有云端同步来触发 */
@@ -718,6 +725,9 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         return f;
     }
 
+    private android.content.Intent mAuthorReturn;
+    private Page mAuthorReturnPage;
+
     /** 从找剧左侧导航跳回来：切到对应页并把焦点放在导航上。 */
     @Override protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
@@ -728,6 +738,12 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
                 s.seriesId = detail; s.title = intent.getStringExtra("open_detail_title"); s.cover = intent.getStringExtra("open_detail_cover");
                 openDetail(s);
             }
+            return;
+        }
+        String author = intent.getStringExtra("open_author");
+        if (author != null && mRoot != null) {
+            openAuthor(author, intent.getStringExtra("open_author_name"), intent.getStringExtra("open_author_avatar"));
+            mAuthorReturn = intent.getParcelableExtra("open_author_return"); mAuthorReturnPage = mListPage;
             return;
         }
         int tab = intent.getIntExtra("open_tab", -1);
@@ -885,7 +901,13 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
 
     private void handleBack(){
         if(ink.pengfei.lvguo.ui.widget.PosterCard.dismissActive())return;   // 先关封面上的「移除」蒙层
-        if(isOverlayOpen()){closeOverlay();return;}
+        if(isOverlayOpen()){
+            // 从播放页点进来的作者 / 演员主页：退出时回去接着播
+            android.content.Intent back=mAuthorReturn!=null && mListPage==mAuthorReturnPage && mListPage.root.getParent()==mOverlay?mAuthorReturn:null;
+            closeOverlay();
+            if(back!=null){mAuthorReturn=null;mAuthorReturnPage=null;startActivity(back);}
+            return;
+        }
         if(mCur==TAB_FEED && !isFeedMasked() && embeddedPlaybackBack())return;
         // 果多：返回键不呼出任何菜单——先给页面一次机会（滚回顶部 / 清空搜索），再回首页，首页再按 = 退出确认
         Page page=mPages[mCur];
@@ -1059,6 +1081,12 @@ public class RootActivity extends ink.pengfei.lvguo.PlaybackHostActivity {
         ink.pengfei.lvguo.model.Series s = new ink.pengfei.lvguo.model.Series();
         s.seriesId = id; s.title = title; s.cover = cover;
         openDetail(s);
+    }
+
+    /** 推荐里点作者 / 演员：推荐暂停，关掉主页回到推荐接着播。 */
+    @Override protected void playbackOpenAuthor(String id, String name, String avatar) {
+        if (mCur == TAB_FEED && mPages[TAB_FEED] != null) { mPages[TAB_FEED].onHide(); mFeedPausedForDetail = true; }
+        openAuthor(id, name, avatar);
     }
 
     public int currentTab() {

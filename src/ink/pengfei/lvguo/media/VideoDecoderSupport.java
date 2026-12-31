@@ -81,7 +81,15 @@ public final class VideoDecoderSupport {
             }
         }
         if (out.isEmpty()) {
-            // 设备能力表有时不完整；交给 Media3 用最低档再试一次。
+            // 有硬解但能力表不完整：先试 720P 及以下，放不动由播放页逐级降，不直接掉到最低档。
+            for (Gear gear : supported) {
+                if (gear.mainUrl != null && !gear.mainUrl.isEmpty()
+                        && gear.shortSide() > 0 && gear.shortSide() <= 720) out.add(gear);
+            }
+            if (!out.isEmpty()) {
+                Log.w(TAG, "No advertised H.265 size matched; trying 720P and below");
+                return out;
+            }
             Log.w(TAG, "No advertised H.265 size matched; trying the smallest quality");
             return smallestQuality(supported);
         }

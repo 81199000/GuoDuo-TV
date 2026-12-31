@@ -11,8 +11,8 @@ import android.content.pm.PackageManager;
 final class UpdateConfig {
     private UpdateConfig() {}
 
-    /** 果多电视版发布清单（Cloudflare R2，和手机版「安装到电视」同一份）。 */
-    static volatile String MANIFEST = "https://dl.oneduo.app/guoduo/tv/latest.json";   // 非 final 仅为测试可替换
+    /** 果多电视版发布清单：挂在 GitHub 最新 Release 上（附件直链，不占接口次数）。2.2 及更早的版本读 dl.oneduo.app，发版脚本两边都写。 */
+    static volatile String MANIFEST = "https://github.com/81199000/GuoDuo-TV/releases/latest/download/latest.json";   // 非 final 仅为测试可替换
 
     /** 渠道由安装包清单的 lvguo.update.channel 决定（stable / test），默认正式版。 */
     static String channel(Context c) {
@@ -28,5 +28,7 @@ final class UpdateConfig {
         return "test".equals(channel(c)) ? 60_000L : CHECK_INTERVAL_MS;
     }
     static final long CHECK_INTERVAL_MS = 10 * 60_000L;
-    static final int CONNECT_TIMEOUT_MS = 4_000, READ_TIMEOUT_MS = 6_000;
+    static final int CONNECT_TIMEOUT_MS = 10_000, READ_TIMEOUT_MS = 20_000;
+    /** 连不上时告诉用户去哪下（电视上点不了网页）。 */
+    static final String WEB = "github.com/81199000/GuoDuo-TV/releases";
 }

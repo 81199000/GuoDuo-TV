@@ -25,7 +25,7 @@ import ink.pengfei.lvguo.ui.Ui;
 
 /**
  * 未上线季弹窗：封面 + 简介 + 预约/已预约 + 关闭。
- * 样式沿用启动续播弹窗（ResumePrompt），从详情页季列表的「待上线」季标签打开。
+ * 样式沿用启动续播弹窗（ResumePrompt），从详情页和播放页选集面板的「待上线」季标签打开。
  */
 public final class UpcomingSeasonDialog {
     private UpcomingSeasonDialog() {}
@@ -39,7 +39,7 @@ public final class UpcomingSeasonDialog {
                 : (season.number > 0 ? "第 " + season.number + " 季" : "待上线剧集");
         final String[] displayTitle = {seasonTitle};
 
-        Dialog d = new Dialog(host);
+        Dialog d = new ink.pengfei.lvguo.ui.TrackedDialog(host);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = Ui.row(host);
         panel.setGravity(Gravity.CENTER_VERTICAL);
@@ -135,6 +135,7 @@ public final class UpcomingSeasonDialog {
             w.setDimAmount(.6f);
         }
         reserveBtn.requestFocus();
+        panel.post(reserveBtn::requestFocus);   // 没排版时要不到焦点，会落到「关闭」上
         ImageLoader.load(Store.bestCover(sid, season.cover), cover, Ui.dp(host, 224), Ui.dp(host, 316));
 
         // 简介只存在于该季详情里，异步补齐；拿不到就显示占位，不影响预约
